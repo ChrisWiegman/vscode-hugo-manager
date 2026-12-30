@@ -4,7 +4,7 @@ import { Data } from "./frontMatter";
 import { fold } from "./search";
 import { displayTitle, isBundleFile, isInside, SiteConfig, SitePage, toPosix } from "./site";
 
-const IMAGE_FILE = /\.(?:jpe?g|png|webp|gif|avif|svg)$/i;
+export const IMAGE_FILE = /\.(?:jpe?g|png|webp|gif|avif|svg)$/i;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface ImageUse {
@@ -143,6 +143,16 @@ function monthOf(relative: string, uses: SitePage[], time: number): string {
 	return Date.now() - time < DAY_MS ? new Date(time).toISOString().slice(0, 7) : "";
 }
 
+/** Folders with images a page can use, and what comes before their names in a page. */
+export function imagePlaces(root: string, config: SiteConfig, page?: string): { dir: string; prefix: string }[] {
+	const bundle = page && bundleDir(page);
+
+	return [
+		...bundle ? [{ dir: bundle, prefix: "" }] : [],
+		...[...config.assetDirs, ...config.staticDirs].map((dir) => ({ dir: path.resolve(root, dir), prefix: "/" })),
+	];
+}
+
 /** Every image a page can use, newest first, along with where each is used. */
 export async function listImages(root: string, config: SiteConfig, pages: SitePage[], current?: string): Promise<SiteImage[]> {
 	const uses = new Map<string, { page: SitePage; use: ImageUse }[]>();
@@ -167,14 +177,9 @@ export async function listImages(root: string, config: SiteConfig, pages: SitePa
 		}
 	}
 
-	const bundle = current && bundleDir(current);
-	const places = [
-		...bundle ? [{ dir: bundle, prefix: "" }] : [],
-		...[...config.assetDirs, ...config.staticDirs].map((dir) => ({ dir: path.resolve(root, dir), prefix: "/" })),
-	];
 	const images = new Map<string, SiteImage>();
 
-	for (const { dir, prefix } of places) {
+	for (const { dir, prefix } of imagePlaces(root, config, current)) {
 		for (const file of await filesIn(dir)) {
 			if (images.has(file)) continue;
 

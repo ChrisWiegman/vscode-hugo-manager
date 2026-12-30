@@ -4,6 +4,7 @@ import { ContentTree } from "./contentTree";
 import { DetailsView } from "./detailsView";
 import { findPage, linkToPage } from "./findPage";
 import { FrontMatterFold } from "./fold";
+import { ImagePaste, imageSnippet, importImage } from "./importImage";
 import { ImageBrowser, ImageRequest } from "./imageBrowser";
 import { CardMode } from "./messages";
 import { newOther, newPost } from "./newPage";
@@ -21,6 +22,7 @@ export interface TestApi {
 	publisher: Publisher;
 	plan: PlanView;
 	tree: ContentTree;
+	imagePaste: ImagePaste;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestApi | undefined> {
@@ -39,6 +41,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		},
 	});
 	const preview = new Preview(context.extensionUri, sites, log);
+	const imagePaste = new ImagePaste(sites);
 	const images = new ImageBrowser(context.extensionUri, sites);
 
 	const register = <T extends unknown[]>(name: string, run: (...args: T) => unknown): vscode.Disposable =>
@@ -82,6 +85,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		plan,
 		preview,
 		images,
+		imagePaste.register(),
 		register("find", () => withSite(findPage)),
 		register("linkToPage", () => {
 			const editor = vscode.window.activeTextEditor;
@@ -121,6 +125,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 
 			return page?.permalink ? vscode.env.openExternal(vscode.Uri.parse(page.permalink)) : undefined;
 		}),
+		register("addImage", async () => {
+			const editor = vscode.window.activeTextEditor;
+			const store = editor && sites.contentStore(editor.document.uri);
+
+			if (!editor || !store?.config) return;
+
+			const added = await importImage(store, editor.document.uri.fsPath);
+
+			if (added) await (await vscode.window.showTextDocument(editor.document, editor.viewColumn)).insertSnippet(imageSnippet([added]));
+		}),
 		register("browseImages", (request?: ImageRequest | vscode.Uri) => {
 			if (request && "choose" in request) return images.open(request);
 
@@ -143,7 +157,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 	await details.restore();
 	await fold.opened(vscode.window.activeTextEditor);
 
-	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher, plan, tree } : undefined;
+	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher, plan, tree, imagePaste } : undefined;
 }
 
 /** Commands get a file from the editor title and a row from the content list. */

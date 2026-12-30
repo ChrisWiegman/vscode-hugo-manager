@@ -20,6 +20,7 @@ Open your site folder in VS Code, trust it and select **Hugo Manager** in the ac
 | Keep a draft online without publishing it | **Save Draft to GitHub** in the Details panel |
 | Write without distractions | **Start Writing Mode** in the **…** menu above the editor. Press `Escape` twice to leave |
 | See the page | Press the preview button above the editor or `Cmd+K V` |
+| Add a new image | Paste it or drag it in while holding `Shift`, then type the alt text |
 | Reuse an image | `Cmd+Alt+I` or right-click while writing, or press **Reuse…** on an image field |
 
 On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` for images.
@@ -35,6 +36,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **The preview is your real site,** with drafts and scheduled pages. It updates while you type, before you save. On site pages it replaces VS Code's Markdown preview.
 - **The preview follows you.** It scrolls along with the editor, and double-clicking a paragraph takes you to it in the text. It can show the page as a phone, tablet or desktop does, and in light or dark if the site has both.
 - **Card shows how a link to the page looks** on other sites, read from the built page, and says when its image or description is missing.
+- **New images go where your others are.** An image without a name gets that of the page, and one your site already has isn't added again. The folder comes from the settings of [Hugo Image Importer](https://marketplace.visualstudio.com/items?itemName=ChrisWiegman.vscode-hugo-image-importer), or `assets/images` by year and month.
 - **Live addresses are protected.** If an edit would change the URL of a published page, the extension keeps the old one or redirects it.
 
 ## Publishing

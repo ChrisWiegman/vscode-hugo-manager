@@ -413,7 +413,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			return;
 		}
 
-		const imported = await importImage(store.root, file, store.zone);
+		const imported = await importImage(store, file);
 
 		if (imported) await add(imported);
 	}

@@ -58,6 +58,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `publish.ts`: dates, free days, paths and checks. `transaction.ts` changes and moves the file.
 - `send.ts`: commits 1 page and pushes it.
 - `search.ts` and `images.ts`: find pages and images.
+- `imageFiles.ts`: names, places and duplicates of new images. `importImage.ts` picks, pastes and drops them.
 - `overlay.ts`: a temporary folder that Hugo reads ahead of `content/`, for unsaved text.
 - `blocks.ts`: finds the same paragraph in the text and on the page, for the preview.
 - `card.ts`: reads what a built page shares with other sites.

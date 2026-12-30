@@ -419,6 +419,49 @@ suite("Extension", () => {
 		await until(() => active()?.document.uri.fsPath === file, "back in the page");
 	});
 
+	test("adds a pasted image to the site once", async () => {
+		const { file } = api.sites.current!.pages.find((item) => item.title === "Post 1")!;
+		const editor = await vscode.window.showTextDocument(vscode.Uri.file(file));
+		const before = editor.document.getText();
+		const paste = async (contents: string, text?: string): Promise<vscode.DocumentPasteEdit[] | undefined> => {
+			const data = new vscode.DataTransfer();
+			const from = path.join(root, "..", "My Desk.png");
+
+			fs.writeFileSync(from, contents);
+
+			if (text === undefined) {
+				data.set("text/uri-list", new vscode.DataTransferItem(vscode.Uri.file(from).toString()));
+			} else {
+				data.set("text/plain", new vscode.DataTransferItem(text));
+				data.set("image/png", Object.assign(new vscode.DataTransferItem(""), { asFile: () => ({ name: "image.png", data: () => Promise.resolve(Buffer.from(contents)) }) }));
+			}
+
+			const end = editor.document.positionAt(editor.document.getText().length);
+
+			return api.imagePaste.provideDocumentPasteEdits(editor.document, [new vscode.Range(end, end)], data, {} as vscode.DocumentPasteEditContext, new vscode.CancellationTokenSource().token);
+		};
+		const [edit] = (await paste("picture"))!;
+		const { value } = edit.insertText as vscode.SnippetString;
+		const added = path.join(root, "assets", /\(\/(.*)\)/.exec(value)![1]);
+
+		assert.match(value, /^!\[\$1\]\(\/images\/\d{4}\/\d{2}\/my-desk\.png\)$/);
+		assert.ok(!fs.existsSync(added), "Nothing is written until VS Code applies the edit");
+		await vscode.workspace.applyEdit(edit.additionalEdit!);
+		assert.strictEqual(fs.readFileSync(added, "utf8"), "picture");
+
+		// The same image again isn't added a second time
+		const [again] = (await paste("picture"))!;
+
+		assert.strictEqual((again.insertText as vscode.SnippetString).value, value);
+		assert.strictEqual(again.additionalEdit!.size, 0);
+		// A spreadsheet copies its cells as text and as a picture
+		assert.strictEqual(await paste("x", "Copied text"), undefined);
+		// A picture without a name gets that of the page
+		assert.match(((await paste("x", ""))![0].insertText as vscode.SnippetString).value, /\/post-1\.png\)$/);
+		assert.strictEqual(editor.document.getText(), before);
+		fs.rmSync(path.join(root, "assets"), { recursive: true });
+	});
+
 	test("keeps pinned pages at the top", async () => {
 		const page = api.sites.current!.pageFor(path.join(root, "content/about.md"))!;
 		const labels = (): string[] => api.tree.getChildren().map((node) => api.tree.getTreeItem(node).label as string);

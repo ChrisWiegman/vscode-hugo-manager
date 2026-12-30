@@ -217,6 +217,11 @@
 				"icon": "$(file-media)"
 			},
 			{
+				"command": "hugoManager.addImage",
+				"title": "Add an Image from This Computer…",
+				"category": "Hugo Manager"
+			},
+			{
 				"command": "hugoManager.fillDay",
 				"title": "Fill the Next Open Day…",
 				"category": "Hugo Manager"
@@ -421,6 +426,10 @@
 					"when": "hugoManager.isContent"
 				},
 				{
+					"command": "hugoManager.addImage",
+					"when": "hugoManager.isContent && editorIsOpen"
+				},
+				{
 					"command": "hugoManager.fillDay",
 					"when": "hugoManager.hasPlan"
 				},
@@ -567,6 +576,11 @@
 					"command": "hugoManager.browseImages",
 					"when": "hugoManager.isContent",
 					"group": "1_modification@9"
+				},
+				{
+					"command": "hugoManager.addImage",
+					"when": "hugoManager.isContent",
+					"group": "1_modification@10"
 				}
 			],
 			"editor/title": [
