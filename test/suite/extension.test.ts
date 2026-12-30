@@ -101,6 +101,24 @@ suite("Extension", () => {
 		}
 	});
 
+	test("keeps front matter folded when another extension changes it", async () => {
+		const page = api.sites.current!.pages.find((item) => item.title === "Post 1")!;
+		const uri = vscode.Uri.file(page.file);
+		const edit = new vscode.WorkspaceEdit();
+
+		await vscode.window.showTextDocument(uri);
+		await run("toggleFrontMatter");
+
+		if (active().visibleRanges[0].end.line > 0) await run("toggleFrontMatter");
+
+		await until(() => active().visibleRanges[0].end.line === 0, "fold");
+		edit.insert(uri, new vscode.Position(2, 0), "images:\n  - /images/a.png\n");
+		await vscode.workspace.applyEdit(edit);
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		await until(() => active().visibleRanges[0].end.line === 0, "still folded");
+		await vscode.commands.executeCommand("workbench.action.files.revert");
+	});
+
 	test("starts a post in the drafts folder without a question", async () => {
 		await run("new");
 
