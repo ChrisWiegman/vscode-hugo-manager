@@ -24,9 +24,12 @@ function prose(body: string): string {
 		.replace(/https?:\/\/\S+/g, " ");
 }
 
-export function pageStats(body: string): PageStats {
-	const words = prose(body).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+function countWords(body: string): number {
+	return prose(body).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
 
+/** Counts what is in a page. The words can come from an extension that counts them already. */
+export function pageStats(body: string, words = countWords(body)): PageStats {
 	return {
 		words,
 		minutes: Math.ceil(words / WORDS_PER_MINUTE),

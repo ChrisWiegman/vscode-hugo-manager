@@ -32,7 +32,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Tags are suggested** from what you wrote and what usually goes together. **Rename a Tag or Category** changes one everywhere, and shows every change first.
 - **Related pages are listed** at the bottom of the Details panel, with a button to insert a link. So are the pages this one links to and those that link here. **Preview** shows any of them without leaving your text.
 - **Writing mode is VS Code's Zen Mode** with the front matter folded. An open preview stays beside the text, and everything is back in place when you leave. The `zenMode` settings change what it hides.
-- **The Details panel counts for you:** the characters in the title and description, how much you wrote since you opened the page and how long it takes to read.
+- **The Details panel counts for you:** the characters in the title and description, how much you wrote since you opened the page and how long it takes to read. With [Markdown Word Count](https://marketplace.visualstudio.com/items?itemName=chriswiegman.cw-markdown-word-count) installed, both count the same way.
 - **The preview is your real site,** with drafts and scheduled pages. It updates while you type, before you save. On site pages it replaces VS Code's Markdown preview.
 - **The preview follows you.** It scrolls along with the editor, and double-clicking a paragraph takes you to it in the text. It can show the page as a phone, tablet or desktop does, and in light or dark if the site has both.
 - **Card shows how a link to the page looks** on other sites, read from the built page, and says when its image or description is missing.

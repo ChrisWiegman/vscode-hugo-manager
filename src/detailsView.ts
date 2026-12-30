@@ -43,6 +43,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private live?: { file: string; checking: boolean; time?: Date; rows: Awaited<ReturnType<typeof checkLive>> };
 	/** Words each page had when it was opened. */
 	private readonly wordsBefore = new Map<string, number>();
+	/** Counts like the status bar does, when Markdown Word Count is there to ask. */
+	private countWords?: (markdown: string) => number;
 	private imagePaths?: { store: SiteStore; pages: unknown; paths: Promise<string[]> };
 
 	constructor(
@@ -84,12 +86,28 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			publisher.onDidChange(() => this.refresh()),
 		);
 		this.follow();
+		void this.findCounter();
 	}
 
 	dispose(): void {
 		clearTimeout(this.refreshTimer);
 		clearTimeout(this.addressTimer);
 		vscode.Disposable.from(...this.disposables).dispose();
+	}
+
+	private async findCounter(): Promise<void> {
+		try {
+			const counter = await vscode.extensions.getExtension<{ version?: number; countWords?: (markdown: string) => number }>(WORD_COUNT_EXTENSION)?.activate();
+
+			if (typeof counter?.countWords !== "function") return;
+
+			this.countWords = counter.countWords;
+			// Numbers from 2 ways of counting can't be compared
+			this.wordsBefore.clear();
+			this.refresh();
+		} catch (err) {
+			this.log.warn(errorText(err));
+		}
 	}
 
 	/** The page the panel is about. */
@@ -442,7 +460,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		return this.imagePaths.paths;
 	}
 
-	private async describe(): Promise<Omit<DetailsState, "edit">> {
+	async describe(): Promise<Omit<DetailsState, "edit">> {
 		const { file } = this;
 		const nothing = { fields: [], checks: [], linksTo: [], linkedFrom: [], related: [], actions: [] };
 
@@ -499,7 +517,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			state.checks = checks.filter((check) => status === "draft" || status === "scheduled" || check.isEmptyField).map(checkState);
 		}
 
-		const stats = pageStats(document.getText().slice(matter?.bodyStart ?? 0));
+		const stats = pageStats(document.getText().slice(matter?.bodyStart ?? 0), this.countWords?.(document.getText()));
 
 		if (!this.wordsBefore.has(file)) this.wordsBefore.set(file, stats.words);
 

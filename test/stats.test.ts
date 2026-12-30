@@ -26,6 +26,10 @@ describe("pageStats", () => {
 		assert.deepStrictEqual(pageStats(""), { words: 0, minutes: 0, headings: 0, links: 0, images: 0 });
 	});
 
+	it("uses the count of another extension", () => {
+		assert.deepStrictEqual(pageStats("One two", 300), { words: 300, minutes: 2, headings: 0, links: 0, images: 0 });
+	});
+
 	it("leaves out what is zero", () => {
 		const stats = { words: 1300, minutes: 7, headings: 0, links: 1, images: 0 };
 
