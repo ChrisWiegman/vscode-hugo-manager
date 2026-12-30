@@ -1,5 +1,6 @@
 import { execFileSync } from "child_process";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
 import { addDays } from "../src/dates";
@@ -18,8 +19,6 @@ function createSite(dir: string, remote: string): void {
 		fs.writeFileSync(path.join(dir, name), text);
 	};
 
-	fs.rmSync(dir, { recursive: true, force: true });
-	fs.rmSync(remote, { recursive: true, force: true });
 	fs.mkdirSync(dir, { recursive: true });
 	write("hugo.toml", "");
 	write("README.md", "Readme\n");
@@ -50,12 +49,15 @@ async function main(): Promise<void> {
 	const extensionTestsPath = path.resolve(__dirname, "./suite/index");
 
 	const testDir = path.resolve(extensionDevelopmentPath, ".vscode-test");
-	const workspaceDir = path.join(testDir, "workspace");
+	// Outside the project, or Source Control would show the repository of the site
+	const siteDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "hugo-manager-")));
+	const workspaceDir = path.join(siteDir, "workspace");
 	const userDataDir = path.join(testDir, "user-data");
 	const settingsDir = path.join(userDataDir, "User");
 	const fakeHugo = path.join(testDir, "fake-hugo.js");
 
-	createSite(workspaceDir, path.join(testDir, "remote.git"));
+	process.on("exit", () => fs.rmSync(siteDir, { recursive: true, force: true, maxRetries: 3 }));
+	createSite(workspaceDir, path.join(siteDir, "remote.git"));
 	fs.writeFileSync(fakeHugo, `#!/usr/bin/env node\nrequire(${JSON.stringify(path.join(__dirname, "fakeHugo.js"))});\n`, { mode: 0o755 });
 
 	fs.mkdirSync(settingsDir, { recursive: true });

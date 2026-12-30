@@ -27,7 +27,7 @@ npx mocha --grep "publishedPath"
 HUGO_SITE=/path/to/site npm test
 ```
 
-`npm run test:extension` builds a throwaway site and Git remote in `.vscode-test` and uses `test/fakeHugo.ts`, so Hugo isn't needed. Unit tests that need the real Hugo are skipped without it.
+`npm run test:extension` builds a throwaway site and Git remote in the temp folder and uses `test/fakeHugo.ts`, so Hugo isn't needed. Unit tests that need the real Hugo are skipped without it.
 
 ## Rules
 
