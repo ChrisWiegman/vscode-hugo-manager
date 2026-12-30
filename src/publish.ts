@@ -228,6 +228,7 @@ export interface Check {
 	offset?: number;
 	field?: string[];
 	blocks?: boolean;
+	isEmptyField?: boolean;
 }
 
 export interface CheckInput {
@@ -252,8 +253,8 @@ export function checkPage(input: CheckInput): Check[] {
 
 	for (const field of emptyFields(type, data, rules)) {
 		checks.push(field.required
-			? { message: `Fill in before publishing: ${field.label.toLowerCase()}`, field: field.path, blocks: true }
-			: { message: `Left empty: ${field.label.toLowerCase()}`, field: field.path });
+			? { message: `Fill in before publishing: ${field.label.toLowerCase()}`, field: field.path, blocks: true, isEmptyField: true }
+			: { message: `Left empty: ${field.label.toLowerCase()}`, field: field.path, isEmptyField: true });
 	}
 
 	checks.push(...contentChecks(input));

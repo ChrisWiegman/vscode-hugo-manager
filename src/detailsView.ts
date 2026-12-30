@@ -6,10 +6,11 @@ import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, set
 import { listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageState, ToDetails } from "./messages";
-import { Publisher, saveLabel } from "./publisher";
+import { checkPage } from "./publish";
+import { checkState, Publisher, saveLabel } from "./publisher";
 import { SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
-import { ContentType, detectFields, emptyFields, Field, termsInUse } from "./types";
+import { ContentType, detectFields, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
 
 const REFRESH_DELAY_MS = 60;
@@ -403,7 +404,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	private async describe(): Promise<Omit<DetailsState, "edit">> {
 		const { file } = this;
-		const nothing = { fields: [], missing: [], actions: [] };
+		const nothing = { fields: [], checks: [], actions: [] };
 
 		if (!file) return { ...nothing, empty: "Open a page to see its details." };
 
@@ -433,7 +434,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				addressIsLive: page?.status === "published" && !store.waitOf(page),
 			},
 			fields: [],
-			missing: [],
+			checks: [],
 			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(waits, store.remote?.host) : actionsFor(status, backup) : [],
 			card: this.publisher.cardFor(file),
 		};
@@ -443,7 +444,15 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		if (matter?.format === "json") state.readOnly = "JSON front matter can only be edited in the file.";
 
 		state.fields = await this.fieldStates(store, file, type, matter, status);
-		state.missing = type && page?.kind === "page" ? emptyFields(type, data, store.rulesFor(type)).map((field) => field.label.toLowerCase()) : [];
+
+		if (type && page?.kind === "page") {
+			const text = document.getText();
+			const date = page.publishDate && new Date(page.publishDate) > new Date() ? new Date(page.publishDate) : new Date();
+			const checks = checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config: store.config, date, rules: store.rulesFor(type) });
+
+			// Links and images in the archive are for a link checker, not for someone fixing a typo
+			state.checks = checks.filter((check) => status === "draft" || status === "scheduled" || check.isEmptyField).map(checkState);
+		}
 
 		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
 

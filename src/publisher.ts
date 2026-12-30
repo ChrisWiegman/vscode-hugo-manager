@@ -837,6 +837,10 @@ class EditorHost implements PublishHost {
 	}
 }
 
+export function checkState(check: Check): CheckState {
+	return { message: check.message, blocks: check.blocks ?? false, offset: check.offset, field: check.field?.join(".") };
+}
+
 function describe(plan: Plan): CardState {
 	const { mode, result, store } = plan;
 	const { zone } = store;
@@ -845,7 +849,7 @@ function describe(plan: Plan): CardState {
 	const verb = { publish: "Publish", schedule: "Schedule", update: "Update", send: "Send", save: saveLabel(store.remote?.host), revert: "Back to Draft" }[mode];
 	const isMove = store.pageFor(plan.file)?.status === "scheduled" && mode === "schedule";
 	const label = isMove ? "Change Date" : verb;
-	const checks = (result?.checks ?? []).map((check): CheckState => ({ message: check.message, blocks: check.blocks ?? false, offset: check.offset, field: check.field?.join(".") }));
+	const checks = (result?.checks ?? []).map(checkState);
 	const day = result && dayIn(result.date, zone);
 
 	return {

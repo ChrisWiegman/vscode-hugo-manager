@@ -412,7 +412,7 @@ function checkItem(check: CheckState): HTMLElement {
 	const canShow = check.offset !== undefined || check.field !== undefined;
 
 	return h("li", { class: check.blocks ? "blocks" : "" }, canShow
-		? h("button", { class: "link", click: () => vscode.postMessage({ type: "show", offset: check.offset, field: check.field }) }, check.message)
+		? h("button", { class: "link", "data-key": `check-${check.message}`, click: () => vscode.postMessage({ type: "show", offset: check.offset, field: check.field }) }, check.message)
 		: check.message);
 }
 
@@ -594,7 +594,7 @@ function render(): void {
 	main.toggleAttribute("inert", Boolean(state.readOnly));
 	fill(
 		bottom,
-		!card && state.missing.length > 0 && h("p", { class: "hint" }, `Left empty: ${state.missing.join(", ")}`),
+		!card && state.checks.length > 0 && h("ul", { class: "checks", "aria-label": "Worth a look" }, ...state.checks.map(checkItem)),
 		!card && state.actions.length > 0 && h("div", { class: "buttons" }, ...state.actions.map((item) => button(item, () => {
 			for (const field of fields.values()) field.flush();
 

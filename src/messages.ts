@@ -73,7 +73,8 @@ export interface DetailsState {
 	error?: { message: string; line: number };
 	readOnly?: string;
 	fields: FieldState[];
-	missing: string[];
+	/** What is worth fixing in a page that isn't live yet, or only the empty fields of one that is. */
+	checks: CheckState[];
 	notice?: { text: string; old?: string; new?: string; warning: boolean; buttons: Button[] };
 	actions: Button[];
 	card?: CardState;
