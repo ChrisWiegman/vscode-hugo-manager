@@ -506,6 +506,26 @@ suite("Extension", () => {
 		assert.ok(changes > 0);
 	});
 
+	test("previews another page until someone goes on in the text", async () => {
+		const site = api.sites.current!;
+		const { file } = site.pages.find((item) => item.title === "Post 1")!;
+		const other = site.pageFor(path.join(root, "content/about.md"))!;
+		const editor = await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+
+		await run("peek", vscode.Uri.file(other.file));
+		assert.strictEqual(api.preview.current, other.file);
+		// The tab of the preview opened by now, which must not take it back
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.strictEqual(api.preview.current, other.file);
+		assert.strictEqual(vscode.window.visibleTextEditors.some((item) => item.document.uri.fsPath === other.file), false);
+
+		const last = editor.document.lineAt(editor.document.lineCount - 1).range.end;
+
+		editor.selection = new vscode.Selection(last, last);
+		await until(() => api.preview.current === file, "back to the page");
+		await vscode.commands.executeCommand("workbench.action.closeEditorsInOtherGroups");
+	});
+
 	test("keeps pinned pages at the top", async () => {
 		const page = api.sites.current!.pageFor(path.join(root, "content/about.md"))!;
 		const labels = (): string[] => api.tree.getChildren().map((node) => api.tree.getTreeItem(node).label as string);

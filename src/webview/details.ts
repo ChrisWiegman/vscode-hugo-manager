@@ -542,8 +542,9 @@ const main = h("div", { class: "fields" });
 const more = h("details", {}, h("summary"));
 const bottom = h("div", { class: "bottom" });
 const related = h("details", { class: "pages" });
+const linksTo = h("details", { class: "pages" });
 const linkedFrom = h("details", { class: "pages" });
-const nearby = h("div", {}, related, linkedFrom);
+const nearby = h("div", {}, related, linksTo, linkedFrom);
 let fields = new Map<string, Field>();
 let shape = "";
 let state: DetailsState | undefined;
@@ -629,6 +630,7 @@ function render(): void {
 	);
 
 	renderPages(related, "Related", state.related, true);
+	renderPages(linksTo, "Links to", state.linksTo, false);
 	renderPages(linkedFrom, "Links here", state.linkedFrom, false);
 
 	if (isNewCard) {
@@ -666,9 +668,10 @@ function renderPages(target: HTMLDetailsElement, label: string, rows: PageRow[],
 		h("ul", {}, ...rows.map((row) => h(
 			"li",
 			{},
-			h("button", { class: "link", "data-key": `open-${row.file}`, title: "Open", click: () => vscode.postMessage({ type: "page", file: row.file, insert: false }) }, row.title),
+			h("button", { class: "link", "data-key": `open-${row.file}`, title: "Open", click: () => vscode.postMessage({ type: "page", file: row.file, how: "open" }) }, row.title),
 			h("span", { class: "hint" }, row.detail),
-			canInsert && h("button", { class: "link", "data-key": `insert-${row.file}`, "aria-label": `Insert a link to ${row.title}`, click: () => vscode.postMessage({ type: "page", file: row.file, insert: true }) }, "Insert Link"),
+			h("button", { class: "link", "data-key": `preview-${row.file}`, "aria-label": `Preview ${row.title}`, click: () => vscode.postMessage({ type: "page", file: row.file, how: "preview" }) }, "Preview"),
+			canInsert && h("button", { class: "link", "data-key": `insert-${row.file}`, "aria-label": `Insert a link to ${row.title}`, click: () => vscode.postMessage({ type: "page", file: row.file, how: "insert" }) }, "Insert Link"),
 		))),
 	);
 }

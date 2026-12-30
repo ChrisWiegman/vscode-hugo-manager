@@ -39,7 +39,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private edits: Promise<void> = Promise.resolve();
 	private lastEdit = 0;
 	private pendingFocus?: string;
-	private nearby?: { page: SitePage; links: unknown; rows: Pick<DetailsState, "linkedFrom" | "related"> };
+	private nearby?: { page: SitePage; links: unknown; rows: Pick<DetailsState, "linksTo" | "linkedFrom" | "related"> };
 	private live?: { file: string; checking: boolean; time?: Date; rows: Awaited<ReturnType<typeof checkLive>> };
 	/** Words each page had when it was opened. */
 	private readonly wordsBefore = new Map<string, number>();
@@ -260,7 +260,9 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 				if (!page) break;
 
-				if (message.insert) {
+				if (message.how === "preview") {
+					await vscode.commands.executeCommand("hugoManager.peek", vscode.Uri.file(page.file));
+				} else if (message.how === "insert") {
 					await insertLink(await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: columnOf(file) }), page);
 				} else {
 					await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(page.file));
@@ -442,7 +444,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	private async describe(): Promise<Omit<DetailsState, "edit">> {
 		const { file } = this;
-		const nothing = { fields: [], checks: [], linkedFrom: [], related: [], actions: [] };
+		const nothing = { fields: [], checks: [], linksTo: [], linkedFrom: [], related: [], actions: [] };
 
 		if (!file) return { ...nothing, empty: "Open a page to see its details." };
 
@@ -475,6 +477,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			},
 			fields: [],
 			checks: [],
+			linksTo: [],
 			linkedFrom: [],
 			related: [],
 			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(waits, store.remote?.host) : actionsFor(status, backup) : [],
@@ -555,7 +558,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	}
 
 	/** Based on what is saved, so it doesn't have to be worked out while someone types. */
-	private neighbours(store: SiteStore, page: SitePage): Pick<DetailsState, "linkedFrom" | "related"> {
+	private neighbours(store: SiteStore, page: SitePage): Pick<DetailsState, "linksTo" | "linkedFrom" | "related"> {
 		if (this.nearby?.page !== page || this.nearby.links !== store.links) {
 			const row = (item: SitePage, detail: string): PageRow => ({ file: item.file, title: displayTitle(item), detail });
 			const day = (item: SitePage): string => item.date ? longDay(item.date.slice(0, 10)) : "";
@@ -566,6 +569,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				page,
 				links: store.links,
 				rows: {
+					// A link to a page that isn't live doesn't work yet
+					linksTo: store.links.linkedFrom(page).map((item) => row(item, [day(item), item.status === "published" ? "" : statusLabel(item.status)].filter(Boolean).join(" · "))),
 					linkedFrom: [...new Set(store.links.linksTo(page).map((item) => item.page))].map((item) => row(item, day(item))),
 					related: page.kind === "page" ? relatedPages(page, candidates, store.links).map((item) => row(item.page, [day(item.page), item.shared.join(", ")].filter(Boolean).join(" · "))) : [],
 				},

@@ -112,7 +112,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 **Built:**
 
 - **1 link index** covers inline, reference and HTML links, full addresses, relative paths, `ref` and headings. It found 211 reference links on the blog that weren't checked before.
-- **Details lists related pages and links to a page,** with a button to insert a link. Books stay out of the suggestions.
+- **Details lists related pages, links from a page and links to it.** Each can be previewed without leaving the text, which brings the page being written back as soon as someone goes on typing. Books stay out of the suggestions.
 - **Writing mode** is VS Code's Zen Mode with folded front matter. Details counts characters, words written, reading time, headings, links and images.
 - **The preview follows the editor,** goes back to the text on a double-click, shows phone, tablet and desktop sizes and switches colors on sites that have both.
 - **The card** shows how a shared link looks, from the built page.
@@ -120,7 +120,6 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 
 **What's left:**
 
-- List the pages a page links to, and offer a preview from the related pages.
 - Compare the card with what Standard.site gets. Only the blog's own build knows its title, description and cover.
 - Resize images. This may not be worth building, as themes already do it.
 

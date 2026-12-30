@@ -89,7 +89,8 @@ export interface DetailsState {
 	notice?: { text: string; old?: string; new?: string; warning: boolean; buttons: Button[] };
 	/** Set for a page that should be online. The rows are there once someone has asked for them. */
 	live?: { checking: boolean; time?: string; rows: LiveRow[]; canSignIn: boolean };
-	/** Pages that link here, and others about the same things. */
+	/** Pages this one links to, those that link here, and others about the same things. */
+	linksTo: PageRow[];
 	linkedFrom: PageRow[];
 	related: PageRow[];
 	/** A line about the length of the text. */
@@ -113,7 +114,7 @@ export type FromDetails =
 	| { type: "openAddress" }
 	| { type: "live"; signIn: boolean }
 	| { type: "openLive"; index: number }
-	| { type: "page"; file: string; insert: boolean }
+	| { type: "page"; file: string; how: "open" | "insert" | "preview" }
 	| { type: "plan"; day?: string; time?: string; path?: string }
 	| { type: "confirm"; id: string }
 	| { type: "diff"; index: number }

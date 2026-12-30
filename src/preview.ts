@@ -161,6 +161,8 @@ export class Preview implements vscode.Disposable {
 	private server?: PreviewServer;
 	private starting?: Promise<PreviewServer | undefined>;
 	private file?: string;
+	/** Page in the editor while another one is shown for a moment. */
+	private peekingFrom?: string;
 	private shown?: { file: string; matter: string; url: string };
 	private timer?: NodeJS.Timeout;
 	private scrollTimer?: NodeJS.Timeout;
@@ -173,10 +175,15 @@ export class Preview implements vscode.Disposable {
 		this.disposables.push(
 			vscode.window.onDidChangeActiveTextEditor(() => this.follow()),
 			vscode.window.tabGroups.onDidChangeTabs(() => this.follow()),
+			vscode.window.onDidChangeTextEditorSelection(({ textEditor }) => {
+				if (this.peekingFrom === textEditor.document.uri.fsPath) this.follow(true);
+			}),
 			vscode.window.onDidChangeTextEditorVisibleRanges(({ textEditor }) => {
 				if (this.panel && textEditor.document.uri.fsPath === this.file) this.scroll(textEditor);
 			}),
 			vscode.workspace.onDidChangeTextDocument(({ document }) => {
+				if (this.peekingFrom === document.uri.fsPath) this.follow(true);
+
 				if (this.panel && document.uri.fsPath === this.file) this.update();
 			}),
 			vscode.workspace.onDidSaveTextDocument((document) => {
@@ -203,7 +210,25 @@ export class Preview implements vscode.Disposable {
 
 		if (uri && activeFile()?.fsPath !== uri.fsPath) await vscode.commands.executeCommand("vscode.open", uri);
 
-		this.file = target.fsPath;
+		this.peekingFrom = undefined;
+		await this.showFile(target.fsPath);
+	}
+
+	/** Shows another page until someone goes on in the text, which stays where it is. */
+	async peek(uri: vscode.Uri): Promise<void> {
+		if (!this.sites.contentStore(uri)) return;
+
+		this.peekingFrom = activeFile()?.fsPath;
+		await this.showFile(uri.fsPath);
+	}
+
+	/** The page in the preview. */
+	get current(): string | undefined {
+		return this.panel && this.file;
+	}
+
+	private async showFile(file: string): Promise<void> {
+		this.file = file;
 
 		if (this.panel) {
 			this.panel.reveal(undefined, true);
@@ -251,6 +276,7 @@ export class Preview implements vscode.Disposable {
 		});
 		panel.onDidDispose(() => {
 			this.panel = undefined;
+			this.peekingFrom = undefined;
 			this.stop();
 		});
 	}
@@ -270,8 +296,13 @@ export class Preview implements vscode.Disposable {
 		void this.panel?.webview.postMessage(this.message);
 	}
 
-	private follow(): void {
+	private follow(isBack = false): void {
 		const active = activeFile();
+
+		// Opening the preview changes the tabs too, which isn't going on in the text
+		if (this.peekingFrom !== undefined && !isBack && (!active || active.fsPath === this.peekingFrom)) return;
+
+		this.peekingFrom = undefined;
 
 		if (!this.panel || !active || active.fsPath === this.file || !this.sites.contentStore(active)) return;
 

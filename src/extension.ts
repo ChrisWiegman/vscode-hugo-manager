@@ -21,6 +21,8 @@ import { errorText } from "./ui";
 export interface TestApi {
 	sites: SiteManager;
 	publisher: Publisher;
+	details: DetailsView;
+	preview: Preview;
 	plan: PlanView;
 	tree: ContentTree;
 	imagePaste: ImagePaste;
@@ -119,6 +121,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 		register("send", card("send")),
 		register("revert", card("revert")),
 		register("preview", (target?: unknown) => preview.open(uriOf(target))),
+		// Only for the lists in the Details panel
+		register("peek", (uri: vscode.Uri) => preview.peek(uri)),
 		register("openInBrowser", () => preview.openInBrowser()),
 		register("openLive", (target?: unknown) => {
 			const uri = uriOf(target) ?? activeFile();
@@ -160,7 +164,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 
 	const shared = makeExports(sites, context.subscriptions);
 
-	return context.extensionMode === vscode.ExtensionMode.Test ? { ...shared, sites, publisher, plan, tree, imagePaste } : shared;
+	return context.extensionMode === vscode.ExtensionMode.Test ? { ...shared, sites, details, preview, publisher, plan, tree, imagePaste } : shared;
 }
 
 /** Commands get a file from the editor title and a row from the content list. */
