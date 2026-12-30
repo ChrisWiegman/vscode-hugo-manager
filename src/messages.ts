@@ -1,0 +1,117 @@
+export type FieldKind = "text" | "longText" | "number" | "boolean" | "date" | "list" | "taxonomy" | "image" | "readonly";
+
+export type FieldInput = string | boolean | string[];
+
+export interface FieldState {
+	/** Path of the field in the front matter, joined with dots. */
+	id: string;
+	label: string;
+	kind: FieldKind;
+	multiple: boolean;
+	more: boolean;
+	value: FieldInput;
+	/** How to show a date field: with a time or as a day only. */
+	withTime?: boolean;
+	suggestions?: string[];
+}
+
+export interface Button {
+	id: string;
+	label: string;
+	primary?: boolean;
+	title?: string;
+}
+
+export interface CheckState {
+	message: string;
+	blocks: boolean;
+	offset?: number;
+	field?: string;
+}
+
+export type CardMode = "publish" | "schedule" | "update" | "send" | "revert";
+
+/** The confirmation shown before anything is published. */
+export interface CardState {
+	mode: CardMode;
+	heading: string;
+	busy: boolean;
+	/** Set when a date can be picked. */
+	calendar?: {
+		day: string;
+		time: string;
+		today: string;
+		suggested: boolean;
+		planned: Record<string, string[]>;
+	};
+	when?: string;
+	address?: string;
+	path?: { value: string; editable: boolean; moves: boolean };
+	notes: string[];
+	checks: CheckState[];
+	error?: string;
+	confirm: Button[];
+}
+
+export interface PageState {
+	file: string;
+	type: string;
+	status: "draft" | "scheduled" | "published" | "expired" | "none";
+	statusText: string;
+	unsent: boolean;
+	address?: string;
+	addressIsLive: boolean;
+}
+
+export interface DetailsState {
+	page?: PageState;
+	/** Shown instead of a page. */
+	empty?: string;
+	error?: { message: string; line: number };
+	readOnly?: string;
+	fields: FieldState[];
+	missing: string[];
+	notice?: { text: string; old?: string; new?: string; warning: boolean; buttons: Button[] };
+	actions: Button[];
+	card?: CardState;
+	/** Highest edit already in this state, so older values don't replace newer typing. */
+	edit: number;
+}
+
+export type ToDetails =
+	| { type: "state"; state: DetailsState }
+	| { type: "focus"; field: string };
+
+export type FromDetails =
+	| { type: "ready" }
+	| { type: "edit"; file: string; id: string; value: FieldInput; edit: number }
+	| { type: "action"; id: string }
+	| { type: "body" }
+	| { type: "show"; offset?: number; field?: string; line?: number }
+	| { type: "openAddress" }
+	| { type: "plan"; day?: string; time?: string; path?: string }
+	| { type: "confirm"; id: string }
+	| { type: "image"; id: string; from: "site" | "computer" };
+
+export interface ImageState {
+	uri: string;
+	path: string;
+	name: string;
+	size: string;
+	month: string;
+	text: string;
+	alt: string;
+	usedHere: boolean;
+	uses: { source: string; title: string }[];
+}
+
+export type ToImages = { type: "images"; images: ImageState[]; purpose: string; query?: string };
+
+export type FromImages =
+	| { type: "ready" }
+	| { type: "choose"; path: string; alt: string }
+	| { type: "openPage"; source: string };
+
+export type ToPreview = { type: "show"; url?: string; message?: string; error?: string; button?: Button };
+
+export type FromPreview = { type: "ready" } | { type: "link"; url: string } | { type: "button"; id: string };

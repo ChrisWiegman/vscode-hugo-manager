@@ -1,0 +1,134 @@
+import * as vscode from "vscode";
+import { Addresses } from "./addresses";
+import { ContentTree } from "./contentTree";
+import { DetailsView } from "./detailsView";
+import { findPage, linkToPage } from "./findPage";
+import { FrontMatterFold } from "./fold";
+import { ImageBrowser, ImageRequest } from "./imageBrowser";
+import { CardMode } from "./messages";
+import { newOther, newPost } from "./newPage";
+import { cleanUp } from "./overlay";
+import { Preview } from "./preview";
+import { Publisher } from "./publisher";
+import { activeFile, SiteManager, SiteStore } from "./siteStore";
+import { errorText } from "./ui";
+
+/** What the tests need, as they can't press buttons in a panel. */
+export interface TestApi {
+	sites: SiteManager;
+	publisher: Publisher;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<TestApi | undefined> {
+	const log = vscode.window.createOutputChannel("Hugo Manager", { log: true });
+	const sites = new SiteManager(log);
+	const addresses = new Addresses();
+	const fold = new FrontMatterFold(sites);
+	const publisher = new Publisher(addresses, fold, context.workspaceState, log);
+	const tree = new ContentTree(sites, context.workspaceState);
+	const details = new DetailsView(context.extensionUri, sites, addresses, publisher, fold, context.workspaceState, log);
+	const preview = new Preview(context.extensionUri, sites, log);
+	const images = new ImageBrowser(context.extensionUri, sites);
+
+	const register = <T extends unknown[]>(name: string, run: (...args: T) => unknown): vscode.Disposable =>
+		vscode.commands.registerCommand(`hugoManager.${name}`, async (...args: T) => {
+			try {
+				return await run(...args);
+			} catch (err) {
+				log.error(errorText(err));
+				void vscode.window.showErrorMessage(`Hugo Manager: ${errorText(err)}`);
+
+				return undefined;
+			}
+		});
+	/** Runs with the site being worked on, or says there is none. */
+	const withSite = async (run: (store: SiteStore) => unknown): Promise<unknown> => {
+		if (!sites.current) await sites.find();
+
+		if (sites.current) return run(sites.current);
+
+		return vscode.window.showInformationMessage("Open a folder with a Hugo site first.");
+	};
+	const openNew = async (create: (store: SiteStore) => Promise<string | undefined>): Promise<void> => {
+		await withSite(async (store) => {
+			const file = await create(store);
+
+			if (!file) return;
+
+			await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+			await details.show("title");
+		});
+	};
+	const card = (mode: CardMode) => (target?: unknown): Promise<void> => details.startCard(mode, uriOf(target));
+
+	context.subscriptions.push(
+		log,
+		sites,
+		fold,
+		publisher,
+		tree,
+		details,
+		preview,
+		images,
+		register("find", () => withSite(findPage)),
+		register("linkToPage", () => {
+			const editor = vscode.window.activeTextEditor;
+			const store = editor && sites.contentStore(editor.document.uri);
+
+			return editor && store ? linkToPage(store, editor) : undefined;
+		}),
+		register("new", () => openNew(newPost)),
+		register("newOther", () => openNew(newOther)),
+		register("groupBy", (node?: Parameters<ContentTree["groupBy"]>[0]) => tree.groupBy(node)),
+		register("showDetails", () => details.show()),
+		register("toggleFrontMatter", () => fold.toggle()),
+		register("publish", card("publish")),
+		register("schedule", card("schedule")),
+		register("update", card("update")),
+		register("send", card("send")),
+		register("revert", card("revert")),
+		register("preview", (target?: unknown) => preview.open(uriOf(target))),
+		register("openInBrowser", () => preview.openInBrowser()),
+		register("openLive", (target?: unknown) => {
+			const uri = uriOf(target) ?? activeFile();
+			const page = uri && sites.contentStore(uri)?.pageFor(uri.fsPath);
+
+			return page?.permalink ? vscode.env.openExternal(vscode.Uri.parse(page.permalink)) : undefined;
+		}),
+		register("browseImages", (request?: ImageRequest | vscode.Uri) => {
+			if (request && "choose" in request) return images.open(request);
+
+			const uri = activeFile();
+
+			return uri && sites.contentStore(uri) ? images.open({ file: uri.fsPath }) : undefined;
+		}),
+	);
+
+	// A window that crashed can leave a server and temporary files behind
+	setTimeout(() => {
+		try {
+			cleanUp();
+		} catch (err) {
+			log.warn(errorText(err));
+		}
+	}, 0);
+
+	await sites.find();
+	await details.restore();
+	await fold.opened(vscode.window.activeTextEditor);
+
+	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher } : undefined;
+}
+
+/** Commands get a file from the editor title and a row from the content list. */
+function uriOf(target: unknown): vscode.Uri | undefined {
+	if (target instanceof vscode.Uri) return target;
+
+	const file = (target as { page?: { file?: unknown } } | undefined)?.page?.file;
+
+	return typeof file === "string" ? vscode.Uri.file(file) : undefined;
+}
+
+export function deactivate(): void {
+	// Everything is stopped through the subscriptions
+}

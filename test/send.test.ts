@@ -1,0 +1,133 @@
+import * as assert from "assert";
+import { execFileSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import { findRemote, Remote, send, SendError, sentText, unsentFiles, waitingCommits } from "../src/send";
+import { tempDir, write } from "./helpers";
+
+describe("sending", function() {
+	this.timeout(30_000);
+
+	let dir: string;
+	let site: string;
+	let other: string;
+	let remote: Remote;
+
+	const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+	const file = (name: string) => path.join(site, name);
+	const lastFiles = (cwd = path.join(dir, "remote.git")) => git(cwd, "show", "--name-status", "--no-renames", "--format=", "main").split("\n").sort();
+
+	function identify(cwd: string): void {
+		git(cwd, "config", "user.name", "Test");
+		git(cwd, "config", "user.email", "test@example.com");
+		git(cwd, "config", "commit.gpgsign", "false");
+	}
+
+	/** Commits from another computer, as the site's own workflows do. */
+	function pushElsewhere(files: Record<string, string>): void {
+		git(other, "pull", "--quiet");
+		write(other, files);
+		git(other, "add", "-A");
+		git(other, "commit", "--quiet", "-m", "From elsewhere");
+		git(other, "push", "--quiet");
+	}
+
+	beforeEach(async () => {
+		dir = tempDir();
+		site = path.join(dir, "site");
+		other = path.join(dir, "other");
+		git(dir, "init", "--quiet", "--bare", "-b", "main", "remote.git");
+		git(dir, "clone", "--quiet", "remote.git", "site");
+		identify(site);
+		git(site, "checkout", "--quiet", "-B", "main");
+		write(site, { "content/a.md": "a\n", "content/drafts/d.md": "draft\n", "notes.txt": "1\n", "staged.txt": "1\n" });
+		git(site, "add", "-A");
+		git(site, "commit", "--quiet", "-m", "Start");
+		git(site, "push", "--quiet", "-u", "origin", "main");
+		git(dir, "clone", "--quiet", "remote.git", "other");
+		identify(other);
+		remote = (await findRemote(site))!;
+	});
+
+	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+	it("sends a moved draft and its image, and nothing else", async () => {
+		write(site, { "content/posts/p.md": "post\n", "assets/new.png": "x", "notes.txt": "2\n", "staged.txt": "2\n", "stray.md": "x" });
+		fs.rmSync(file("content/drafts/d.md"));
+		git(site, "add", "staged.txt");
+
+		await send(remote, [file("content/posts/p.md"), file("content/drafts/d.md"), file("assets/new.png")], "Publish");
+
+		assert.deepStrictEqual(lastFiles(), ["A\tassets/new.png", "A\tcontent/posts/p.md", "D\tcontent/drafts/d.md"]);
+		assert.deepStrictEqual(git(site, "status", "--porcelain").split("\n").map((line) => line.trim()), ["M notes.txt", "M  staged.txt", "?? stray.md"]);
+	});
+
+	it("handles a draft that was never committed, and names with special characters", async () => {
+		write(site, { "content/posts/[é] a.md": "x" });
+		await send(remote, [file("content/posts/[é] a.md"), file("content/drafts/never.md")], "Publish");
+
+		assert.strictEqual(git(path.join(dir, "remote.git"), "show", "main:content/posts/[é] a.md"), "x");
+	});
+
+	it("brings in newer changes first and keeps other local ones", async () => {
+		pushElsewhere({ "tags.json": "{}" });
+		write(site, { "content/a.md": "edited\n", "notes.txt": "2\n" });
+
+		await send(remote, [file("content/a.md")], "Update");
+
+		assert.deepStrictEqual(lastFiles(), ["M\tcontent/a.md"]);
+		assert.ok(fs.existsSync(file("tags.json")));
+		assert.strictEqual(fs.readFileSync(file("notes.txt"), "utf8"), "2\n");
+		assert.strictEqual((await unsentFiles(remote, path.join(site, "content"))).size, 0);
+	});
+
+	it("stops at a conflict and leaves everything as it was", async () => {
+		pushElsewhere({ "content/a.md": "theirs\n" });
+		write(site, { "content/a.md": "mine\n", "notes.txt": "2\n" });
+
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"), (err: SendError) => err.conflict);
+
+		assert.strictEqual(fs.readFileSync(file("content/a.md"), "utf8"), "mine\n");
+		assert.strictEqual(fs.readFileSync(file("notes.txt"), "utf8"), "2\n");
+		assert.strictEqual(git(path.join(dir, "remote.git"), "log", "-1", "--format=%s", "main"), "From elsewhere");
+		assert.deepStrictEqual(await waitingCommits(remote), ["Update"]);
+	});
+
+	it("doesn't touch other changed files that are also newer on the remote", async () => {
+		pushElsewhere({ "notes.txt": "theirs\n" });
+		write(site, { "content/a.md": "edited\n", "notes.txt": "mine\n" });
+
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"), (err: SendError) => err.conflict);
+
+		assert.strictEqual(fs.readFileSync(file("notes.txt"), "utf8"), "mine\n");
+	});
+
+	it("tries again after a failed push without a second commit", async () => {
+		write(site, { "content/a.md": "edited\n" });
+		git(site, "remote", "set-url", "origin", path.join(dir, "gone.git"));
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"));
+		assert.deepStrictEqual([...await unsentFiles(remote, path.join(site, "content"))], [file("content/a.md")]);
+
+		git(site, "remote", "set-url", "origin", path.join(dir, "remote.git"));
+		await send(remote, [file("content/a.md")], "Update");
+
+		assert.strictEqual(git(path.join(dir, "remote.git"), "rev-list", "--count", "main"), "2");
+	});
+
+	it("knows what is only on this computer", async () => {
+		write(site, { "content/a.md": "edited\n", "content/new.md": "x", "notes.txt": "2\n" });
+
+		assert.deepStrictEqual([...await unsentFiles(remote, path.join(site, "content"))].sort(), [file("content/a.md"), file("content/new.md")]);
+		assert.strictEqual(await sentText(remote, file("content/a.md")), "a\n");
+		assert.strictEqual(await sentText(remote, file("content/new.md")), undefined);
+	});
+
+	it("has nowhere to send to without a remote", async () => {
+		const plain = path.join(dir, "plain");
+
+		fs.mkdirSync(plain);
+		assert.strictEqual(await findRemote(plain), undefined);
+		git(plain, "init", "--quiet");
+		assert.strictEqual(await findRemote(plain), undefined);
+	});
+});

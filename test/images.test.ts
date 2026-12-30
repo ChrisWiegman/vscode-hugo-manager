@@ -1,0 +1,67 @@
+import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
+import { imageReferences, listImages, markdownImage } from "../src/images";
+import { makeConfig, makePage, tempDir, write } from "./helpers";
+
+describe("imageReferences", () => {
+	it("finds images in Markdown, HTML, shortcodes and front matter", () => {
+		const found = imageReferences(
+			"![A [b]](/a.png \"T\") ![](<b c.png>) ![x](/w%20s.png)\n<img src=\"c.png\" alt=\"\">\n{{< figure src=\"d.jpg\" alt=\"Dee\" >}}\n`![](/no.png)`",
+			{ images: ["e.png"], cover: { image: "f.webp", alt: "x" } },
+		);
+
+		assert.deepStrictEqual(found.map((image) => image.path), ["/a.png", "b c.png", "/w s.png", "c.png", "d.jpg", "e.png", "f.webp"].filter((name) => name));
+		assert.strictEqual(found.find((image) => image.path === "d.jpg")?.alt, "Dee");
+		assert.strictEqual(found.find((image) => image.path === "c.png")?.checkAlt, false);
+	});
+});
+
+describe("listImages", () => {
+	it("knows where images are used, whatever they are called", async () => {
+		const root = tempDir();
+		const page = (source: string, text: string) => makePage(source, text, { file: path.join(root, source) });
+
+		write(root, {
+			"assets/images/2025/08/IMG_1.jpeg": "x",
+			"static/logo.png": "x",
+			"content/posts/bundle/index.md": "",
+			"content/posts/bundle/own.png": "x",
+			"content/posts/other/other.png": "x",
+		});
+
+		const pages = [
+			page("content/posts/old.md", "---\ntitle: Old\ndate: 2025-08-01\ntags: [Home]\n---\n![First alt](/images/2025/08/IMG_1.jpeg)"),
+			page("content/posts/new.md", "---\ntitle: My Standing Desk\ndate: 2026-01-01\nimages: [images/2025/08/IMG_1.jpeg]\n---\n![New alt](/images/2025/08/IMG_1.jpeg)"),
+		];
+		const images = await listImages(root, makeConfig(root), pages, path.join(root, "content/posts/bundle/index.md"));
+		const photo = images.find((image) => image.name === "IMG_1.jpeg")!;
+
+		assert.deepStrictEqual(images.map((image) => image.path).sort(), ["/images/2025/08/IMG_1.jpeg", "/logo.png", "own.png"]);
+		assert.strictEqual(photo.month, "2025-08");
+		assert.deepStrictEqual(photo.uses.map((use) => use.title), ["My Standing Desk", "Old"]);
+		assert.strictEqual(photo.alt, "New alt");
+		assert.ok(photo.text.includes("desk") && photo.text.includes("home"));
+		fs.rmSync(root, { recursive: true });
+	});
+});
+
+describe("the month of an image", () => {
+	it("ignores old file dates, which Git doesn't keep", async () => {
+		const root = tempDir();
+
+		write(root, { "static/just-added.png": "x", "static/old.png": "x" });
+		fs.utimesSync(path.join(root, "static/old.png"), new Date("2026-01-05"), new Date("2026-01-05"));
+
+		const images = await listImages(root, makeConfig(root), []);
+
+		assert.deepStrictEqual(images.map((image) => [image.name, image.month !== ""]), [["just-added.png", true], ["old.png", false]]);
+		fs.rmSync(root, { recursive: true });
+	});
+});
+
+describe("markdownImage", () => {
+	it("encodes what would end the path early", () => {
+		assert.strictEqual(markdownImage("/a (1).png", "A [b]"), "![A \\[b\\]](/a%20%281%29.png)");
+	});
+});

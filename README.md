@@ -1,0 +1,61 @@
+# Hugo Manager
+
+A VS Code extension that turns the editor into a CMS for Hugo sites. Find any page, write without front matter in the way, see the real page as you type and publish with a button.
+
+**There's nothing to set up.** Open a Hugo site and the extension works out your content types, fields, file names and drafts from Hugo and your newest pages.
+
+## Usage
+
+Open your site folder in VS Code, trust it and select **Hugo Manager** in the activity bar.
+
+| To do this | Do this |
+|---|---|
+| Find a page | `Cmd+Alt+P`, then type part of a title, a tag, a year, a phrase or a URL |
+| Start a post | `Cmd+Alt+N` |
+| Link to another page | `Cmd+Alt+L` while writing |
+| Change the title, tags and other fields | Use the **Details** panel beside the editor |
+| Publish or schedule | Press the button in the Details panel, check what will happen and confirm |
+| See the page | Press the preview button above the editor or `Cmd+K V` |
+| Reuse an image | `Cmd+Alt+I` or right-click while writing, or press **Reuse…** on an image field |
+
+On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` for images.
+
+## Writing
+
+- **Front matter folds away** when a page opens. Click the arrow beside the first line to open it.
+- **The file is the only place anything is kept.** Changing a field changes that field and nothing else, including your comments, quotes and the order of the fields.
+- **The preview is your real site,** with drafts and scheduled pages. It updates while you type, before you save. On site pages it replaces VS Code's Markdown preview.
+- **Live addresses are protected.** If an edit would change the URL of a published page, the extension keeps the old one or redirects it.
+
+## Publishing
+
+- **Nothing happens before you confirm.** The confirmation shows the date, the URL and where the file goes, along with anything worth fixing, such as an image that doesn't exist.
+- **Only your page is sent.** The extension commits the page and its images, then pushes to the branch you're on. Other changed files stay where they are. Commits you haven't pushed yet go along, and the confirmation lists them.
+- **Scheduling suggests your next free day** if you post on regular days. A scheduled page appears when your site is next built after its date, so the site needs a scheduled build.
+- **Without a Git remote,** publishing changes the file and leaves the rest to you.
+
+## Requirements
+
+- **[Hugo](https://gohugo.io/installation/)**, installed locally.
+- **Git**, with a branch that tracks a remote, to send pages to your site.
+- **A trusted workspace**, because the extension runs Hugo and Git in your site folder.
+
+## Configuration
+
+| Setting | Default | Description |
+|---|---|---|
+| `hugoManager.hugoPath` | `hugo` | Path to the Hugo executable. Change it when Hugo isn't on your `PATH`. This is a user setting and can't be set per workspace. |
+| `hugoManager.frontMatter.fold` | `true` | Fold front matter when a page opens. |
+
+## Known limits
+
+- VS Code can't hide lines completely, so 1 dimmed line of front matter stays visible.
+- JSON front matter can only be edited in the file.
+- The preview doesn't follow the editor's scroll position.
+- Codespaces and SSH aren't supported yet.
+
+If something doesn't work, check the **Hugo Manager** output channel.
+
+## License
+
+MIT

@@ -1,0 +1,424 @@
+{
+	"name": "vscode-hugo-manager",
+	"displayName": "Hugo Manager",
+	"description": "Run a Hugo site from VS Code. Find any page, write without front matter in the way, see the real page as you type and publish with a button.",
+	"version": "0.0.0",
+	"publisher": "ChrisWiegman",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/ChrisWiegman/vscode-hugo-manager.git"
+	},
+	"homepage": "https://github.com/ChrisWiegman/vscode-hugo-manager#readme",
+	"bugs": {
+		"url": "https://github.com/ChrisWiegman/vscode-hugo-manager/issues"
+	},
+	"engines": {
+		"vscode": "^1.151.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"hugo",
+		"markdown",
+		"cms",
+		"blog",
+		"front matter",
+		"publish",
+		"static site"
+	],
+	"activationEvents": [
+		"workspaceContains:{hugo,config}.{toml,yaml,yml,json}",
+		"workspaceContains:config/_default/*",
+		"workspaceContains:**/hugo.{toml,yaml,yml,json}"
+	],
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false,
+			"description": "Hugo Manager runs Hugo and Git in your site folder."
+		},
+		"virtualWorkspaces": false
+	},
+	"main": "./dist/extension.js",
+	"icon": "assets/icon.png",
+	"contributes": {
+		"configuration": {
+			"title": "Hugo Manager",
+			"properties": {
+				"hugoManager.hugoPath": {
+					"type": "string",
+					"scope": "machine",
+					"default": "hugo",
+					"description": "Path to the hugo executable. Change it when hugo is not on your PATH."
+				},
+				"hugoManager.frontMatter.fold": {
+					"type": "boolean",
+					"default": true,
+					"description": "Fold the front matter when a page opens. The Details panel shows it instead."
+				}
+			}
+		},
+		"commands": [
+			{
+				"command": "hugoManager.find",
+				"title": "Find a Page",
+				"category": "Hugo Manager",
+				"icon": "$(search)"
+			},
+			{
+				"command": "hugoManager.linkToPage",
+				"title": "Link to Page",
+				"category": "Hugo Manager",
+				"icon": "$(link)"
+			},
+			{
+				"command": "hugoManager.new",
+				"title": "New Post",
+				"category": "Hugo Manager",
+				"icon": "$(new-file)"
+			},
+			{
+				"command": "hugoManager.newOther",
+				"title": "New Page or Other Content…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.groupBy",
+				"title": "Group By…",
+				"category": "Hugo Manager",
+				"icon": "$(list-tree)"
+			},
+			{
+				"command": "hugoManager.showDetails",
+				"title": "Show Details",
+				"category": "Hugo Manager",
+				"icon": "$(layout-sidebar-right)"
+			},
+			{
+				"command": "hugoManager.toggleFrontMatter",
+				"title": "Toggle Front Matter",
+				"category": "Hugo Manager",
+				"icon": "$(fold)"
+			},
+			{
+				"command": "hugoManager.publish",
+				"title": "Publish…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.schedule",
+				"title": "Schedule or Change Date…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.update",
+				"title": "Update the Live Page…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.send",
+				"title": "Send to the Site…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.revert",
+				"title": "Back to Draft…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.preview",
+				"title": "Open Hugo Preview to the Side",
+				"category": "Hugo Manager",
+				"icon": "$(open-preview)"
+			},
+			{
+				"command": "hugoManager.openInBrowser",
+				"title": "Open Hugo Preview in Browser",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.openLive",
+				"title": "Open on the Live Site",
+				"category": "Hugo Manager",
+				"icon": "$(link-external)"
+			},
+			{
+				"command": "hugoManager.browseImages",
+				"title": "Browse Images",
+				"category": "Hugo Manager",
+				"icon": "$(file-media)"
+			}
+		],
+		"keybindings": [
+			{
+				"command": "hugoManager.new",
+				"key": "shift+alt+n",
+				"mac": "cmd+alt+n",
+				"when": "hugoManager.hasSite"
+			},
+			{
+				"command": "hugoManager.find",
+				"key": "shift+alt+p",
+				"mac": "cmd+alt+p",
+				"when": "hugoManager.hasSite"
+			},
+			{
+				"command": "hugoManager.linkToPage",
+				"key": "shift+alt+l",
+				"mac": "cmd+alt+l",
+				"when": "editorTextFocus && hugoManager.isContent"
+			},
+			{
+				"command": "hugoManager.browseImages",
+				"key": "shift+alt+m",
+				"mac": "cmd+alt+i",
+				"when": "editorTextFocus && hugoManager.isContent"
+			},
+			{
+				"command": "hugoManager.preview",
+				"key": "ctrl+k v",
+				"mac": "cmd+k v",
+				"when": "editorFocus && hugoManager.isContent"
+			},
+			{
+				"command": "hugoManager.preview",
+				"key": "ctrl+shift+v",
+				"mac": "cmd+shift+v",
+				"when": "editorFocus && hugoManager.isContent"
+			}
+		],
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "hugoManager",
+					"title": "Hugo Manager",
+					"icon": "assets/sidebar-icon.svg"
+				}
+			],
+			"secondarySidebar": [
+				{
+					"id": "hugoManagerDetails",
+					"title": "Details",
+					"icon": "assets/details-icon.svg"
+				}
+			]
+		},
+		"views": {
+			"hugoManager": [
+				{
+					"id": "hugoManager.content",
+					"name": "Content",
+					"when": "hugoManager.hasSite",
+					"icon": "assets/sidebar-icon.svg"
+				}
+			],
+			"hugoManagerDetails": [
+				{
+					"type": "webview",
+					"id": "hugoManager.details",
+					"name": "Details",
+					"when": "hugoManager.hasSite",
+					"icon": "assets/details-icon.svg"
+				}
+			]
+		},
+		"viewsWelcome": [
+			{
+				"view": "hugoManager.content",
+				"contents": "Hugo Manager needs Hugo, which wasn't found on this computer.\n[Install Hugo](https://gohugo.io/installation/)\nIf it's already installed, say where it is.\n[Set the Path to Hugo](command:workbench.action.openSettings?%22hugoManager.hugoPath%22)",
+				"when": "hugoManager.hugoMissing"
+			}
+		],
+		"menus": {
+			"commandPalette": [
+				{
+					"command": "hugoManager.find",
+					"when": "hugoManager.hasSite"
+				},
+				{
+					"command": "hugoManager.linkToPage",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.new",
+					"when": "hugoManager.hasSite"
+				},
+				{
+					"command": "hugoManager.newOther",
+					"when": "hugoManager.hasSite"
+				},
+				{
+					"command": "hugoManager.groupBy",
+					"when": "hugoManager.hasSite"
+				},
+				{
+					"command": "hugoManager.showDetails",
+					"when": "hugoManager.hasSite"
+				},
+				{
+					"command": "hugoManager.toggleFrontMatter",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.publish",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.schedule",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.update",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.send",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.revert",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.preview",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.openInBrowser",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.openLive",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.browseImages",
+					"when": "hugoManager.isContent"
+				}
+			],
+			"view/title": [
+				{
+					"command": "hugoManager.find",
+					"when": "view == hugoManager.content",
+					"group": "navigation@1"
+				},
+				{
+					"command": "hugoManager.new",
+					"when": "view == hugoManager.content",
+					"group": "navigation@2"
+				},
+				{
+					"command": "hugoManager.groupBy",
+					"when": "view == hugoManager.content",
+					"group": "navigation@3"
+				},
+				{
+					"command": "hugoManager.newOther",
+					"when": "view == hugoManager.content",
+					"group": "1_new"
+				}
+			],
+			"view/item/context": [
+				{
+					"command": "hugoManager.groupBy",
+					"when": "view == hugoManager.content && viewItem == type",
+					"group": "inline"
+				},
+				{
+					"command": "hugoManager.openLive",
+					"when": "view == hugoManager.content && viewItem == page.published",
+					"group": "inline"
+				},
+				{
+					"command": "hugoManager.preview",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.(?!none)/",
+					"group": "1_open@1"
+				},
+				{
+					"command": "hugoManager.openLive",
+					"when": "view == hugoManager.content && viewItem == page.published",
+					"group": "1_open@2"
+				},
+				{
+					"command": "hugoManager.publish",
+					"when": "view == hugoManager.content && viewItem == page.draft",
+					"group": "2_publish@1"
+				},
+				{
+					"command": "hugoManager.schedule",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.(draft|scheduled)$/",
+					"group": "2_publish@2"
+				},
+				{
+					"command": "hugoManager.revert",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.(scheduled|published|expired)$/",
+					"group": "2_publish@3"
+				}
+			],
+			"editor/context": [
+				{
+					"command": "hugoManager.browseImages",
+					"when": "hugoManager.isContent",
+					"group": "1_modification@9"
+				}
+			],
+			"editor/title": [
+				{
+					"command": "hugoManager.preview",
+					"when": "hugoManager.isContent",
+					"group": "navigation@1"
+				},
+				{
+					"command": "hugoManager.toggleFrontMatter",
+					"when": "hugoManager.isContent && activeEditor == workbench.editors.files.textFileEditor",
+					"group": "1_hugoManager@1"
+				},
+				{
+					"command": "hugoManager.showDetails",
+					"when": "hugoManager.isContent && !hugoManager.detailsOpen",
+					"group": "navigation@2"
+				}
+			]
+		}
+	},
+	"scripts": {
+		"vscode:prepublish": "npm run compile -- --production",
+		"check": "tsc -p . --noEmit && tsc -p tsconfig.webview.json",
+		"compile": "npm run check && node esbuild.mjs",
+		"compile:tests": "npm run compile && tsc -p .",
+		"watch": "node esbuild.mjs --watch",
+		"test": "npm run compile:tests && mocha",
+		"test:extension": "npm run compile:tests && node ./out/test/runTests.js",
+		"lint": "eslint src/ test/"
+	},
+	"mocha": {
+		"spec": "out/test/*.test.js",
+		"timeout": 5000
+	},
+	"overrides": {
+		"diff": "^10.0.1",
+		"glob": "^15.0.20",
+		"minimatch": "^11.0.31",
+		"serialize-javascript": "^7.1.7",
+		"uuid": "^14.0.3",
+		"@azure/msal-node": "^7.2.5"
+	},
+	"devDependencies": {
+		"@stylistic/eslint-plugin": "^6.1.2",
+		"@types/mocha": "^10.0.10",
+		"@types/node": "^26.6.12",
+		"@types/vscode": "^1.150.0",
+		"@typescript/native": "npm:typescript@^7.1.2",
+		"@vscode/test-electron": "^4.0.0",
+		"@vscode/vsce": "^4.1.1",
+		"changie": "^1.27.0",
+		"esbuild": "^0.28.2",
+		"eslint": "^10.17.0",
+		"mocha": "^12.0.3",
+		"smol-toml": "^1.9.1",
+		"typescript": "npm:@typescript/typescript6@^6.0.2",
+		"typescript-eslint": "^8.79.0",
+		"yaml": "^2.9.1"
+	}
+}

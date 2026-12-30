@@ -1,0 +1,43 @@
+@import "./base.css";
+
+html,
+body,
+#app {
+	height: 100%;
+}
+
+body {
+	padding: 0;
+}
+
+#app {
+	display: flex;
+	flex-direction: column;
+}
+
+iframe {
+	flex: 1;
+	width: 100%;
+	border: 0;
+	background: #fff;
+}
+
+.error {
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--vscode-inputValidation-errorBorder);
+	background: var(--vscode-inputValidation-errorBackground);
+	color: var(--vscode-inputValidation-errorForeground, var(--vscode-foreground));
+	overflow-wrap: anywhere;
+}
+
+.message {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 24px;
+}
+
+.message p {
+	width: 100%;
+	margin: 0;
+}

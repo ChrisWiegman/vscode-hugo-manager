@@ -1,0 +1,82 @@
+import { execFileSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import { runTests } from "@vscode/test-electron";
+import { addDays } from "../src/dates";
+
+function sanitizeLaunchEnv(): void {
+	delete process.env.ELECTRON_RUN_AS_NODE;
+	delete process.env.VSCODE_CLI;
+}
+
+/** Creates a site with a repository to send it to. */
+function createSite(dir: string, remote: string): void {
+	const today = new Date().toISOString().slice(0, 10);
+	const git = (...args: string[]): Buffer => execFileSync("git", args, { cwd: dir });
+	const write = (name: string, text: string): void => {
+		fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+		fs.writeFileSync(path.join(dir, name), text);
+	};
+
+	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(remote, { recursive: true, force: true });
+	fs.mkdirSync(dir, { recursive: true });
+	write("hugo.toml", "");
+	write("README.md", "Readme\n");
+	write("content/about.md", "---\ntitle: About\ndate: 2020-01-01\n---\nAbout me\n");
+	write("content/drafts/.gitkeep", "");
+
+	for (let i = 1; i <= 3; i++) {
+		const day = addDays(today, -7 * i);
+
+		write(`content/posts/${day.slice(0, 4)}/${day.slice(5)}-post-${i}.md`, `---\ntitle: Post ${i}\ntags:\n  - Tag ${i}\ndate: ${day}T08:00:00Z\n---\n\nText ${i}\n`);
+	}
+
+	execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", remote]);
+	git("init", "--quiet", "--initial-branch=main");
+	git("config", "user.name", "Test");
+	git("config", "user.email", "test@example.com");
+	git("config", "commit.gpgsign", "false");
+	git("remote", "add", "origin", remote);
+	git("add", "-A");
+	git("commit", "--quiet", "-m", "Start");
+	git("push", "--quiet", "-u", "origin", "main");
+}
+
+async function main(): Promise<void> {
+	sanitizeLaunchEnv();
+
+	const extensionDevelopmentPath = path.resolve(__dirname, "../../");
+	const extensionTestsPath = path.resolve(__dirname, "./suite/index");
+
+	const testDir = path.resolve(extensionDevelopmentPath, ".vscode-test");
+	const workspaceDir = path.join(testDir, "workspace");
+	const userDataDir = path.join(testDir, "user-data");
+	const settingsDir = path.join(userDataDir, "User");
+	const fakeHugo = path.join(testDir, "fake-hugo.js");
+
+	createSite(workspaceDir, path.join(testDir, "remote.git"));
+	fs.writeFileSync(fakeHugo, `#!/usr/bin/env node\nrequire(${JSON.stringify(path.join(__dirname, "fakeHugo.js"))});\n`, { mode: 0o755 });
+
+	fs.mkdirSync(settingsDir, { recursive: true });
+	fs.writeFileSync(
+		path.join(settingsDir, "settings.json"),
+		JSON.stringify({
+			// VS Code's built-in AI chat extension emits a url.parse() deprecation warning
+			// in the extension host; it is not needed for these tests, so turn it off.
+			"chat.disableAIFeatures": true,
+			"hugoManager.hugoPath": fakeHugo,
+		}, null, "\t"),
+	);
+
+	await runTests({
+		extensionDevelopmentPath,
+		extensionTestsPath,
+		launchArgs: [workspaceDir, `--user-data-dir=${userDataDir}`],
+	});
+}
+
+main().catch((err: unknown) => {
+	console.error("Failed to run tests:", err);
+	process.exit(1);
+});

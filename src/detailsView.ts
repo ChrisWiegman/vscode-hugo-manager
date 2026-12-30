@@ -1,0 +1,605 @@
+import * as vscode from "vscode";
+import { AddressChange, Addresses } from "./addresses";
+import { dateIn, dayIn, formatLike, localZone, longDay, timeIn } from "./dates";
+import { FrontMatterFold } from "./fold";
+import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
+import { listImages } from "./images";
+import { importImage } from "./importImage";
+import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, ToDetails } from "./messages";
+import { Publisher } from "./publisher";
+import { sentText } from "./send";
+import { activeFile, SiteManager, SiteStore } from "./siteStore";
+import { ContentType, detectFields, emptyUsualFields, Field, termsInUse } from "./types";
+import { applyText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
+
+const REFRESH_DELAY_MS = 60;
+const ADDRESS_DELAY_MS = 500;
+const OPEN_KEY = "detailsOpen";
+
+/** The panel with the details of the open page. The file is the only place anything is kept. */
+export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposable {
+	private view?: vscode.WebviewView;
+	private file?: string;
+	/** Page the panel was about before this one. */
+	private lastFile?: string;
+	private sent?: { file: string; unsent: Set<string>; answer: Promise<boolean> };
+	private readonly disposables: vscode.Disposable[] = [];
+	private refreshTimer?: NodeJS.Timeout;
+	private addressTimer?: NodeJS.Timeout;
+	private change?: { file: string; found?: AddressChange };
+	private edits: Promise<void> = Promise.resolve();
+	private lastEdit = 0;
+	private pendingFocus?: string;
+	private imagePaths?: { store: SiteStore; pages: unknown; paths: Promise<string[]> };
+
+	constructor(
+		private readonly extensionUri: vscode.Uri,
+		private readonly sites: SiteManager,
+		private readonly addresses: Addresses,
+		private readonly publisher: Publisher,
+		private readonly fold: FrontMatterFold,
+		private readonly state: vscode.Memento,
+		private readonly log: vscode.LogOutputChannel,
+	) {
+		this.disposables.push(
+			vscode.window.registerWebviewViewProvider("hugoManager.details", this),
+			vscode.window.onDidChangeActiveTextEditor(() => this.follow()),
+			vscode.window.tabGroups.onDidChangeTabs(() => this.follow()),
+			vscode.window.tabGroups.onDidChangeTabGroups(() => this.follow()),
+			vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+				if (document.uri.fsPath !== this.file || contentChanges.length === 0) return;
+
+				this.refresh();
+				this.checkAddress();
+			}),
+			vscode.workspace.onDidSaveTextDocument((document) => {
+				if (document.uri.fsPath === this.file) this.refresh();
+			}),
+			vscode.workspace.onDidRenameFiles((event) => {
+				// The old tab can be gone before the move is announced
+				const last = this.file ?? this.lastFile;
+				const moved = last && movedTo(last, event);
+
+				if (moved !== last) this.setFile(moved);
+			}),
+			sites.onDidChange(() => {
+				this.follow();
+				this.refresh();
+				this.checkAddress();
+			}),
+			publisher.onDidChange(() => this.refresh()),
+		);
+		this.follow();
+	}
+
+	dispose(): void {
+		clearTimeout(this.refreshTimer);
+		clearTimeout(this.addressTimer);
+		vscode.Disposable.from(...this.disposables).dispose();
+	}
+
+	/** The page the panel is about. */
+	get current(): string | undefined {
+		return this.file;
+	}
+
+	resolveWebviewView(view: vscode.WebviewView): void {
+		this.view = view;
+		view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview")] };
+		view.webview.html = webviewHtml(view.webview, this.extensionUri, "details");
+		view.webview.onDidReceiveMessage((message: FromDetails) => {
+			void this.receive(message).catch((err: unknown) => {
+				this.log.error(errorText(err));
+				void vscode.window.showErrorMessage(errorText(err));
+			});
+		});
+		view.onDidChangeVisibility(() => {
+			void this.state.update(OPEN_KEY, view.visible);
+			setContext("hugoManager.detailsOpen", view.visible);
+
+			if (view.visible) this.refresh();
+		});
+		void this.state.update(OPEN_KEY, true);
+		setContext("hugoManager.detailsOpen", true);
+		view.onDidDispose(() => {
+			this.view = undefined;
+			setContext("hugoManager.detailsOpen", false);
+		});
+	}
+
+	/** VS Code restores its panels before it knows there is a Hugo site, so this one is left out. */
+	async restore(): Promise<void> {
+		if (!this.view && this.state.get(OPEN_KEY)) await vscode.commands.executeCommand("hugoManager.details.open", { preserveFocus: true });
+	}
+
+	async show(focus?: string): Promise<void> {
+		this.pendingFocus = focus;
+		this.follow();
+		await vscode.commands.executeCommand("hugoManager.details.focus");
+		await this.push();
+	}
+
+	/** Opens the confirmation for the page. */
+	async startCard(mode: CardMode, uri?: vscode.Uri): Promise<void> {
+		const target = uri ?? activeFile() ?? (this.file ? vscode.Uri.file(this.file) : undefined);
+		const store = this.sites.contentStore(target);
+
+		if (!target || !store) {
+			void vscode.window.showInformationMessage("Open a page of your site first.");
+
+			return;
+		}
+
+		// The panel follows the active tab, so the page has to be open
+		if (activeFile()?.fsPath !== target.fsPath) await vscode.commands.executeCommand("vscode.open", target);
+
+		await this.edits;
+		await this.show();
+		await this.publisher.start(store, target.fsPath, mode);
+	}
+
+	private follow(): void {
+		const active = activeFile();
+		const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+		let file: string | undefined;
+
+		if (active) {
+			file = this.sites.contentStore(active) ? active.fsPath : undefined;
+		} else if (tab && this.file && isOpen(this.file)) {
+			// A preview or the image browser is still about the page beside it
+			({ file } = this);
+		}
+
+		if (file !== this.file) this.setFile(file);
+	}
+
+	private setFile(file: string | undefined): void {
+		this.lastFile = this.file;
+		this.file = file;
+		this.change = undefined;
+		this.lastEdit = 0;
+		setContext("hugoManager.isContent", file !== undefined);
+		// VS Code hides the buttons of its own Markdown previews for this
+		setContext("hasCustomMarkdownPreview", file !== undefined);
+		this.refresh();
+		this.checkAddress();
+	}
+
+	private refresh(): void {
+		clearTimeout(this.refreshTimer);
+		this.refreshTimer = setTimeout(() => void this.push(), REFRESH_DELAY_MS);
+	}
+
+	private post(message: ToDetails): void {
+		void this.view?.webview.postMessage(message);
+	}
+
+	private async push(): Promise<void> {
+		if (!this.view?.visible) return;
+
+		const edit = this.lastEdit;
+		const state = await this.describe();
+
+		this.post({ type: "state", state: { ...state, edit } });
+
+		if (this.pendingFocus && state.page) {
+			this.post({ type: "focus", field: this.pendingFocus });
+			this.pendingFocus = undefined;
+		}
+	}
+
+	private async receive(message: FromDetails): Promise<void> {
+		const { file } = this;
+		const store = file ? this.sites.contentStore(vscode.Uri.file(file)) : undefined;
+
+		if (message.type === "ready") {
+			await this.push();
+
+			return;
+		}
+
+		if (!file || !store) return;
+
+		switch (message.type) {
+			case "edit":
+				// Edits meant for the page that was open before still go to that page
+				this.edits = this.edits.then(() => this.edit(message.file, message.id, message.value));
+				await this.edits;
+				this.lastEdit = Math.max(this.lastEdit, message.edit);
+				this.refresh();
+				break;
+			case "action":
+				await this.edits;
+				await this.act(store, file, message.id);
+				break;
+			case "body": {
+				await this.edits;
+
+				const editor = await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: columnOf(file) });
+
+				this.fold.moveToBody(editor);
+				break;
+			}
+			case "show":
+				await this.reveal(file, message);
+				break;
+			case "openAddress": {
+				const page = store.pageFor(file);
+
+				if (page?.permalink) await vscode.env.openExternal(vscode.Uri.parse(page.permalink));
+
+				break;
+			}
+			case "plan":
+				await this.publisher.adjust(message);
+				break;
+			case "confirm":
+				if (message.id === "cancel") {
+					this.publisher.cancel();
+				} else {
+					await this.edits;
+					await this.publisher.confirm(message.id);
+				}
+
+				break;
+			case "image":
+				await this.pickImage(store, file, message.id, message.from);
+				break;
+		}
+	}
+
+	private async act(store: SiteStore, file: string, id: string): Promise<void> {
+		if (id === "keepAddress" || id === "newAddress") {
+			const document = await vscode.workspace.openTextDocument(file);
+			const found = await this.addresses.check(store, document);
+			const text = id === "keepAddress" ? found?.keep : found?.useNew;
+
+			if (text !== undefined) await this.fold.keep(document.uri, () => applyText(document, text));
+
+			await this.publisher.refresh(file);
+			this.checkAddress(true);
+
+			return;
+		}
+
+		await this.publisher.start(store, file, id as CardMode);
+	}
+
+	private async edit(file: string, id: string, value: FieldInput): Promise<void> {
+		const uri = vscode.Uri.file(file);
+		const store = this.sites.contentStore(uri);
+
+		if (!store) return;
+
+		const document = await vscode.workspace.openTextDocument(uri);
+
+		try {
+			await this.fold.keep(uri, () => applyText(document, this.withValue(store, document, id, value)));
+		} catch (err) {
+			void vscode.window.showWarningMessage(errorText(err));
+		}
+
+		if (id.toLowerCase() === "title") this.checkAddress(false, true);
+
+		void this.publisher.refresh(file);
+	}
+
+	private withValue(store: SiteStore, document: vscode.TextDocument, id: string, value: FieldInput): string {
+		const text = document.getText();
+		const data = readFrontMatter(text)?.data ?? {};
+		const field = fieldsFor(store, store.typeFor(document.uri.fsPath), data).find((item) => item.path.join(".") === id);
+
+		if (!field) return text;
+
+		const current = getField(data, field.path);
+		const isEmpty = value === "" || (Array.isArray(value) && value.length === 0);
+
+		if (isEmpty && current === undefined) return text;
+
+		let result: FieldValue | undefined;
+
+		if (Array.isArray(value) || typeof value === "boolean") {
+			result = value;
+		} else if (field.kind === "number") {
+			result = value.trim() === "" || Number.isNaN(Number(value)) ? undefined : Number(value);
+		} else if (field.kind === "date") {
+			result = value ? dateText(store, document.uri.fsPath, current, value) : undefined;
+		} else {
+			result = value;
+		}
+
+		return setField(text, field.path, result);
+	}
+
+	/** Looks at the address after typing stops. A title edit keeps the live address unless someone chose otherwise. */
+	private checkAddress(now = false, keep = false): void {
+		clearTimeout(this.addressTimer);
+		this.keepNext ||= keep;
+		this.addressTimer = setTimeout(() => void this.runAddressCheck(), now ? 0 : ADDRESS_DELAY_MS);
+	}
+
+	private keepNext = false;
+
+	private async runAddressCheck(): Promise<void> {
+		const { file, keepNext } = this;
+		const store = file ? this.sites.contentStore(vscode.Uri.file(file)) : undefined;
+
+		this.keepNext = false;
+
+		if (!file || !store?.config) return;
+
+		try {
+			const document = await vscode.workspace.openTextDocument(file);
+			const { version } = document;
+			let found = await this.addresses.check(store, document);
+
+			if (document.version !== version) {
+				// Typing went on in the meantime
+				this.checkAddress(false, keepNext);
+
+				return;
+			}
+
+			if (keepNext && found?.keep !== undefined && !found.kept) {
+				const text = found.keep;
+
+				await this.fold.keep(document.uri, () => applyText(document, text));
+				found = await this.addresses.check(store, document);
+			}
+
+			if (this.file !== file) return;
+
+			this.change = { file, found };
+			this.refresh();
+		} catch (err) {
+			this.log.warn(`Could not check the address: ${errorText(err)}`);
+		}
+	}
+
+	private async reveal(file: string, target: { offset?: number; field?: string; line?: number }): Promise<void> {
+		if (target.field) {
+			this.post({ type: "focus", field: target.field });
+
+			return;
+		}
+
+		const editor = await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: columnOf(file) });
+		const position = target.offset !== undefined ? editor.document.positionAt(target.offset) : new vscode.Position(target.line ?? 0, 0);
+
+		editor.selection = new vscode.Selection(position, position);
+		editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+	}
+
+	private async pickImage(store: SiteStore, file: string, id: string, from: "site" | "computer"): Promise<void> {
+		const add = async (imagePath: string): Promise<void> => {
+			const document = await vscode.workspace.openTextDocument(file);
+			const data = readFrontMatter(document.getText())?.data ?? {};
+			const field = fieldsFor(store, store.typeFor(file), data).find((item) => item.path.join(".") === id);
+			const written = field && likeOthers(store, field, imagePath);
+
+			if (field && written) await this.edit(file, id, field.multiple ? [...toList(getField(data, field.path)), written] : written);
+		};
+
+		if (from === "site") {
+			await vscode.commands.executeCommand("hugoManager.browseImages", { file, choose: add });
+
+			return;
+		}
+
+		const imported = await importImage(store.root, file);
+
+		if (imported) await add(imported);
+	}
+
+	private suggestedImages(store: SiteStore, file: string): Promise<string[]> {
+		if (this.imagePaths?.store !== store || this.imagePaths.pages !== store.pages) {
+			this.imagePaths = { store, pages: store.pages, paths: listImages(store.root, store.config!, store.pages, file).then((images) => images.map((image) => image.path)) };
+		}
+
+		return this.imagePaths.paths;
+	}
+
+	private async describe(): Promise<Omit<DetailsState, "edit">> {
+		const { file } = this;
+		const nothing = { fields: [], missing: [], actions: [] };
+
+		if (!file) return { ...nothing, empty: "Open a page to see its details." };
+
+		const store = this.sites.contentStore(vscode.Uri.file(file));
+
+		if (!store) return { ...nothing, empty: "Open a page to see its details." };
+
+		if (!store.config) return { ...nothing, empty: store.error?.message ?? "Reading your site…" };
+
+		const document = await vscode.workspace.openTextDocument(file);
+		const matter = readFrontMatter(document.getText());
+		const data = matter?.data ?? {};
+		const type = store.typeFor(file);
+		const page = store.pageFor(file);
+		const unsent = store.remote !== undefined && page?.status !== "draft" && (store.unsent.has(file) || document.isDirty);
+		const isDraft = page ? page.status === "draft" : getField(data, ["draft"]) === true;
+		const status = !page && !isDraft ? "none" : page?.kind === "resource" ? "none" : isDraft ? "draft" : page!.status;
+		const state: Omit<DetailsState, "edit"> = {
+			page: {
+				file,
+				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
+				status,
+				statusText: statusText(status, page?.publishDate ?? page?.date),
+				unsent,
+				address: page?.url,
+				addressIsLive: page?.status === "published",
+			},
+			fields: [],
+			missing: [],
+			actions: page?.kind === "page" || isDraft ? actionsFor(status, unsent, store.remote !== undefined, unsent && await this.wasSent(store, file)) : [],
+			card: this.publisher.cardFor(file),
+		};
+
+		if (matter?.error) return { ...state, error: matter.error, actions: [] };
+
+		if (matter?.format === "json") state.readOnly = "JSON front matter can only be edited in the file.";
+
+		state.fields = await this.fieldStates(store, file, type, matter, status);
+		state.missing = type && page?.kind === "page" ? emptyUsualFields(type, data).map((field) => field.label.toLowerCase()) : [];
+
+		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
+
+		return state;
+	}
+
+	/** Whether the site has some version of the page already. Asked again only after something was saved or sent. */
+	private wasSent(store: SiteStore, file: string): Promise<boolean> {
+		if (this.sent?.file !== file || this.sent.unsent !== store.unsent) {
+			this.sent = { file, unsent: store.unsent, answer: sentText(store.remote!, file).then((text) => text !== undefined) };
+		}
+
+		return this.sent.answer;
+	}
+
+	private async fieldStates(store: SiteStore, file: string, type: ContentType | undefined, matter: FrontMatter | undefined, status: string): Promise<FieldState[]> {
+		const data = matter?.data ?? {};
+		const waiting = status === "draft" || status === "scheduled";
+		const fields = fieldsFor(store, type, data)
+			// The date of a page that isn't live is set by publishing, as the file may have to move along
+			.filter((field) => !(waiting && field.path.length === 1 && field.path[0].toLowerCase() === type?.dateField.toLowerCase()));
+		const images = fields.some((field) => field.kind === "image") ? await this.suggestedImages(store, file) : [];
+
+		return fields.map((field): FieldState => {
+			const value = getField(data, field.path);
+			const id = field.path.join(".");
+			const base = { id, label: field.label, kind: field.kind, multiple: field.multiple, more: field.more };
+
+			switch (field.kind) {
+				case "taxonomy": return { ...base, value: toList(value), suggestions: termsInUse(store.pages, taxonomyName(store, id)) };
+				case "list": return { ...base, value: toList(value) };
+				case "image": return { ...base, value: field.multiple ? toList(value) : toList(value)[0] ?? "", suggestions: images };
+				case "boolean": return { ...base, value: value === true };
+				case "date": return { ...base, ...dateInput(value) };
+				case "readonly": return { ...base, value: value === undefined ? "" : JSON.stringify(value) };
+				default: return { ...base, value: value === null || value === undefined ? "" : String(value) };
+			}
+		});
+	}
+}
+
+function setContext(name: string, value: boolean): void {
+	void vscode.commands.executeCommand("setContext", name, value);
+}
+
+function isOpen(file: string): boolean {
+	return vscode.window.tabGroups.all.some((group) => group.tabs.some((tab) => (tab.input instanceof vscode.TabInputText || tab.input instanceof vscode.TabInputCustom) && tab.input.uri.fsPath === file));
+}
+
+/** The editor column a file is open in, so it doesn't open a second time. */
+function columnOf(file: string): vscode.ViewColumn | undefined {
+	return vscode.window.tabGroups.all.find((group) => group.tabs.some((tab) => tab.input instanceof vscode.TabInputText && tab.input.uri.fsPath === file))?.viewColumn;
+}
+
+function taxonomyName(store: SiteStore, id: string): string {
+	return store.config!.taxonomies.find((name) => name.toLowerCase() === id.toLowerCase()) ?? id;
+}
+
+/** The usual fields of the type, along with any others this page has. */
+function fieldsFor(store: SiteStore, type: ContentType | undefined, data: Data): Field[] {
+	const usual = type?.fields ?? [];
+	const known = new Set(usual.map((field) => field.path.join(".").toLowerCase()));
+	const own = detectFields([{ data }], store.config!, []).filter((field) => !known.has(field.path.join(".").toLowerCase()));
+
+	// A value that doesn't fit the usual kind, such as a list where others have text, is shown as it is
+	const fields = usual.map((field) => {
+		const value = getField(data, field.path);
+		const expectsList = field.multiple || field.kind === "taxonomy" || field.kind === "list";
+
+		if (value !== null && typeof value === "object" && (!Array.isArray(value) || value.some((item) => item !== null && typeof item === "object"))) return { ...field, kind: "readonly" as const };
+
+		return Array.isArray(value) && !expectsList && field.kind !== "readonly" ? { ...field, kind: field.kind === "image" ? "image" as const : "list" as const, multiple: true } : field;
+	});
+
+	return [...fields, ...own.map((field) => ({ ...field, more: true }))];
+}
+
+/** Image paths start with a slash on some sites and not on others. */
+function likeOthers(store: SiteStore, field: Field, imagePath: string): string {
+	const others = (store.mainType?.pages ?? []).slice(0, 20)
+		.flatMap((page) => toList(getField(page.data, field.path)))
+		.filter((value) => !/^[a-z]+:/i.test(value));
+	const withSlash = others.filter((value) => value.startsWith("/")).length;
+
+	return imagePath.startsWith("/") && others.length > 0 && withSlash < others.length / 2 ? imagePath.slice(1) : imagePath;
+}
+
+function dateInput(value: unknown): { value: string; withTime: boolean } {
+	const text = typeof value === "string" ? value : "";
+
+	if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return { value: text, withTime: false };
+
+	const date = new Date(text);
+
+	if (!text || Number.isNaN(date.getTime())) return { value: "", withTime: true };
+
+	return { value: `${dayIn(date, localZone())}T${timeIn(date, localZone())}`, withTime: true };
+}
+
+function dateText(store: SiteStore, file: string, current: unknown, input: string): DateText {
+	const [day, time] = input.split("T");
+
+	if (!time) return new DateText(day);
+
+	const example = typeof current === "string" && current ? current : store.typeFor(file)?.dateExample;
+
+	return new DateText(formatLike(example, dateIn(day, time, localZone()), store.config?.timeZone));
+}
+
+function statusText(status: string, date: string | undefined): string {
+	if (status === "none") return "";
+
+	const label = statusLabel(status as "draft");
+
+	if (status === "draft" || !date) return label;
+
+	const time = new Date(date);
+
+	return status === "scheduled" ? `${label} for ${longDay(dayIn(time, localZone()))} at ${timeIn(time, localZone())}` : `${label} ${longDay(date.slice(0, 10))}`;
+}
+
+function actionsFor(status: string, unsent: boolean, canSend: boolean, wasSent: boolean): Button[] {
+	switch (status) {
+		case "draft": return [{ id: "publish", label: "Publish", primary: true }, { id: "schedule", label: "Schedule…" }];
+		case "scheduled": return [
+			...unsent && canSend ? [{ id: "send", label: "Send", primary: true }] : [],
+			{ id: "schedule", label: "Change Date…" },
+			{ id: "publish", label: "Publish Now" },
+			{ id: "revert", label: "Back to Draft" },
+		];
+		case "published":
+		case "expired": return [
+			...unsent && canSend ? [wasSent ? { id: "update", label: "Update", primary: true } : { id: "send", label: "Send", primary: true }] : [],
+			{ id: "revert", label: "Back to Draft" },
+		];
+		default: return [];
+	}
+}
+
+function noticeFor(found: AddressChange): DetailsState["notice"] {
+	if (found.kept) {
+		return {
+			text: "The address stays the same, so links to this page keep working.",
+			old: found.live,
+			warning: false,
+			buttons: [{ id: "newAddress", label: "Use the New Address", title: `${found.next}. The old address will redirect to it.` }],
+		};
+	}
+
+	return {
+		text: found.keep === undefined
+			? "This changes the page's address. The date is part of it, so either redirect the old address or undo the change."
+			: "This changes the page's address, which breaks links to it.",
+		old: found.live,
+		new: found.next,
+		warning: true,
+		buttons: [
+			...found.keep === undefined ? [] : [{ id: "keepAddress", label: "Keep the Current Address", primary: true }],
+			{ id: "newAddress", label: "Redirect to the New Address", primary: found.keep === undefined },
+		],
+	};
+}

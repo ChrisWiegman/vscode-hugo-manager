@@ -1,0 +1,599 @@
+import type { Button, CardState, CheckState, DetailsState, FieldInput, FieldState, FromDetails, ToDetails } from "../messages";
+import { fill, h } from "./dom";
+import "./details.css";
+
+declare function acquireVsCodeApi(): { postMessage(message: FromDetails): void };
+
+const vscode = acquireVsCodeApi();
+const TYPING_DELAY_MS = 250;
+const MAX_SUGGESTIONS = 50;
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+let edits = 0;
+let ids = 0;
+
+/** 1 field with its label. It never replaces what is being typed with an older value. */
+abstract class Field {
+	readonly element: HTMLElement;
+	protected readonly inputId = `field-${++ids}`;
+	private timer?: number;
+	private waiting?: FieldInput;
+	private sent = 0;
+
+	constructor(protected state: FieldState, private readonly file: string) {
+		this.element = h("div", { class: "field" });
+	}
+
+	update(state: FieldState, edit: number): void {
+		this.state = state;
+
+		if (this.waiting === undefined && this.sent <= edit) this.show(state);
+	}
+
+	focus(): void {
+		this.element.querySelector<HTMLElement>("input, textarea")?.focus();
+	}
+
+	/** Sends the value once typing pauses. */
+	protected change(value: FieldInput, now = false): void {
+		this.waiting = value;
+		clearTimeout(this.timer);
+
+		if (now) {
+			this.flush();
+		} else {
+			this.timer = window.setTimeout(() => this.flush(), TYPING_DELAY_MS);
+		}
+	}
+
+	flush(): void {
+		clearTimeout(this.timer);
+
+		if (this.waiting === undefined) return;
+
+		this.sent = ++edits;
+		vscode.postMessage({ type: "edit", file: this.file, id: this.state.id, value: this.waiting, edit: this.sent });
+		this.waiting = undefined;
+	}
+
+	protected label(): HTMLElement {
+		return h("label", { for: this.inputId }, this.state.label);
+	}
+
+	protected abstract show(state: FieldState): void;
+}
+
+class TextField extends Field {
+	private readonly input: HTMLInputElement | HTMLTextAreaElement;
+
+	constructor(state: FieldState, file: string) {
+		super(state, file);
+
+		const isLong = state.kind === "longText";
+		const props = {
+			id: this.inputId,
+			input: () => {
+				this.grow();
+				this.change(this.input.value);
+			},
+			blur: () => this.flush(),
+			keydown: (event: KeyboardEvent) => {
+				if (state.id.toLowerCase() !== "title" || event.key !== "Enter" || event.isComposing) return;
+
+				event.preventDefault();
+				this.flush();
+				vscode.postMessage({ type: "body" });
+			},
+		};
+
+		this.input = isLong
+			? h("textarea", { ...props, rows: 2 })
+			: h("input", { ...props, type: state.kind === "date" ? state.withTime ? "datetime-local" : "date" : "text", inputmode: state.kind === "number" ? "decimal" : undefined });
+		this.element.append(this.label(), this.input);
+		this.show(state);
+	}
+
+	protected show(state: FieldState): void {
+		// Setting the same value would move the cursor
+		if (this.input.value !== state.value) this.input.value = String(state.value);
+
+		requestAnimationFrame(() => this.grow());
+	}
+
+	private grow(): void {
+		if (!(this.input instanceof HTMLTextAreaElement)) return;
+
+		this.input.style.height = "auto";
+		this.input.style.height = `${this.input.scrollHeight + 2}px`;
+	}
+}
+
+class CheckField extends Field {
+	private readonly input: HTMLInputElement;
+
+	constructor(state: FieldState, file: string) {
+		super(state, file);
+		this.input = h("input", { id: this.inputId, type: "checkbox", change: () => this.change(this.input.checked, true) });
+		this.element.classList.add("check");
+		this.element.append(this.input, this.label());
+		this.show(state);
+	}
+
+	protected show(state: FieldState): void {
+		this.input.checked = state.value === true;
+	}
+}
+
+class ReadOnlyField extends Field {
+	private readonly text = h("span", { class: "raw" });
+
+	constructor(state: FieldState, file: string) {
+		super(state, file);
+		this.element.append(
+			h("span", { class: "label" }, state.label),
+			h("div", { class: "row" }, this.text, h("button", { class: "link", click: () => vscode.postMessage({ type: "show", line: 0 }) }, "Edit in the file")),
+		);
+		this.show(state);
+	}
+
+	protected show(state: FieldState): void {
+		this.text.textContent = String(state.value) || "Empty";
+	}
+}
+
+/** A text box that offers values already in use. */
+class SuggestBox {
+	readonly element: HTMLElement;
+	readonly input: HTMLInputElement;
+	private readonly list: HTMLElement;
+	private options: string[] = [];
+	private active = -1;
+
+	constructor(id: string, private readonly suggest: () => string[], private readonly pick: (value: string) => void, placeholder: string, private readonly isFreeText = false) {
+		const listId = `${id}-list`;
+
+		this.list = h("ul", { id: listId, role: "listbox", hidden: true });
+		this.input = h("input", {
+			id,
+			type: "text",
+			role: "combobox",
+			placeholder,
+			autocomplete: "off",
+			"aria-autocomplete": "list",
+			"aria-controls": listId,
+			"aria-expanded": "false",
+			input: () => this.open(),
+			focus: () => this.open(),
+			click: () => this.open(),
+			blur: () => this.close(),
+			keydown: (event: KeyboardEvent) => this.onKey(event),
+		});
+		this.element = h("div", { class: "suggest" }, this.input, this.list);
+	}
+
+	private open(): void {
+		const query = this.input.value.trim().toLowerCase();
+		const words = query.split(/\s+/);
+		const all = this.suggest();
+		// The value itself isn't a suggestion for a box that keeps its value
+		const matches = all.filter((option) => words.every((word) => option.toLowerCase().includes(word)) && !(this.isFreeText && option === this.input.value));
+
+		// Those starting with the text come first, and the rest stay in order of use
+		this.options = (query ? [...matches.filter((option) => option.toLowerCase().startsWith(query)), ...matches.filter((option) => !option.toLowerCase().startsWith(query))] : matches).slice(0, MAX_SUGGESTIONS);
+		this.active = query && !this.isFreeText && this.options.length > 0 ? 0 : -1;
+		this.render();
+	}
+
+	private render(): void {
+		const isOpen = this.options.length > 0;
+
+		this.list.hidden = !isOpen;
+		this.input.setAttribute("aria-expanded", String(isOpen));
+		this.list.replaceChildren(...this.options.map((option, i) => h("li", {
+			id: `${this.list.id}-${i}`,
+			role: "option",
+			"aria-selected": String(i === this.active),
+			// The click would come after the box lost the focus and closed
+			mousedown: (event: MouseEvent) => {
+				event.preventDefault();
+				this.choose(option);
+			},
+		}, option)));
+
+		if (this.active >= 0) {
+			this.input.setAttribute("aria-activedescendant", `${this.list.id}-${this.active}`);
+			this.list.children[this.active]?.scrollIntoView({ block: "nearest" });
+		} else {
+			this.input.removeAttribute("aria-activedescendant");
+		}
+	}
+
+	private close(): void {
+		this.options = [];
+		this.active = -1;
+		this.render();
+	}
+
+	private choose(value: string): void {
+		if (!this.isFreeText) this.input.value = "";
+
+		this.close();
+		this.pick(value);
+	}
+
+	private onKey(event: KeyboardEvent): void {
+		if (event.isComposing) return;
+
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+
+			if (this.options.length === 0) this.open();
+
+			const step = event.key === "ArrowDown" ? 1 : -1;
+
+			this.active = (this.active + step + this.options.length) % Math.max(1, this.options.length);
+			this.render();
+		} else if (event.key === "Enter") {
+			event.preventDefault();
+
+			const typed = this.input.value.trim();
+			const same = this.suggest().find((option) => option.toLowerCase() === typed.toLowerCase());
+			const value = same ?? (this.active >= 0 ? this.options[this.active] : typed);
+
+			if (value) this.choose(value);
+		} else if (event.key === "Escape" && !this.list.hidden) {
+			event.stopPropagation();
+			this.close();
+		} else if (event.key === "Tab") {
+			this.close();
+		}
+	}
+}
+
+function imageButtons(id: string): HTMLElement {
+	return h(
+		"div",
+		{ class: "buttons" },
+		h("button", { class: "secondary", click: () => vscode.postMessage({ type: "image", id, from: "site" }) }, "Reuse…"),
+		h("button", { class: "secondary", click: () => vscode.postMessage({ type: "image", id, from: "computer" }) }, "From This Computer…"),
+	);
+}
+
+class ListField extends Field {
+	private items: string[] = [];
+	private readonly chips = h("ul", { class: "chips" });
+	private readonly box: SuggestBox;
+
+	constructor(state: FieldState, file: string) {
+		super(state, file);
+		this.box = new SuggestBox(
+			this.inputId,
+			() => (this.state.suggestions ?? []).filter((option) => !this.items.includes(option)),
+			(value) => this.set(this.items.includes(value) ? this.items : [...this.items, value]),
+			state.kind === "image" ? "Add an image" : "Add",
+		);
+		this.box.input.addEventListener("keydown", (event) => {
+			if (event.key === "Backspace" && this.box.input.value === "" && this.items.length > 0) this.set(this.items.slice(0, -1));
+		});
+		this.element.append(this.label(), this.chips, this.box.element);
+
+		if (state.kind === "image") this.element.append(imageButtons(state.id));
+
+		this.show(state);
+	}
+
+	protected show(state: FieldState): void {
+		this.items = [...state.value as string[]];
+		this.render();
+	}
+
+	private set(items: string[]): void {
+		this.items = items;
+		this.render();
+		this.change(items, true);
+	}
+
+	private render(): void {
+		this.chips.hidden = this.items.length === 0;
+		this.chips.replaceChildren(...this.items.map((item, i) => h("li", { title: item }, h("span", {}, item), h("button", {
+			"aria-label": `Remove ${item}`,
+			click: () => {
+				this.set(this.items.filter((_, at) => at !== i));
+				this.box.input.focus();
+				this.box.input.dispatchEvent(new Event("blur"));
+			},
+		}, "×"))));
+	}
+}
+
+class ImageField extends Field {
+	private readonly box: SuggestBox;
+
+	constructor(state: FieldState, file: string) {
+		super(state, file);
+		this.box = new SuggestBox(this.inputId, () => this.box.input.value ? this.state.suggestions ?? [] : [], (value) => {
+			this.box.input.value = value;
+			this.change(value, true);
+		}, "Path of an image", true);
+		this.box.input.addEventListener("input", () => this.change(this.box.input.value));
+		this.box.input.addEventListener("blur", () => this.flush());
+		this.element.append(this.label(), this.box.element, imageButtons(state.id));
+		this.show(state);
+	}
+
+	protected show(state: FieldState): void {
+		if (this.box.input.value !== state.value) this.box.input.value = String(state.value);
+	}
+}
+
+function makeField(state: FieldState, file: string): Field {
+	switch (state.kind) {
+		case "taxonomy":
+		case "list": return new ListField(state, file);
+		case "image": return state.multiple ? new ListField(state, file) : new ImageField(state, file);
+		case "boolean": return new CheckField(state, file);
+		case "readonly": return new ReadOnlyField(state, file);
+		default: return new TextField(state, file);
+	}
+}
+
+// --- The confirmation before publishing ---
+
+let shownMonth: string | undefined;
+let cardFor: string | undefined;
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+function calendar(card: CardState): HTMLElement {
+	const { day, time, today, planned, suggested } = card.calendar!;
+	const month = shownMonth ??= day.slice(0, 7);
+	const [year, number] = month.split("-").map(Number);
+	const first = new Date(Date.UTC(year, number - 1, 1));
+	const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
+	// Moves the first day under its weekday. Inline styles aren't allowed here
+	const blanks = Array.from({ length: (first.getUTCDay() + 6) % 7 }, () => h("span"));
+	const move = (step: number): void => {
+		const next = new Date(Date.UTC(year, number - 1 + step, 1));
+
+		shownMonth = next.toISOString().slice(0, 7);
+		render();
+	};
+	const pick = (value: string): void => {
+		shownMonth = value.slice(0, 7);
+		vscode.postMessage({ type: "plan", day: value });
+	};
+	const cells = Array.from({ length: days }, (_, i) => {
+		const value = `${month}-${pad(i + 1)}`;
+		const titles = planned[value] ?? [];
+		const name = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(value));
+
+		return h("button", {
+			class: ["day", titles.length > 0 && "planned", value === today && "today", value < today && "past"].filter(Boolean).join(" "),
+			"data-key": `day-${value}`,
+			"aria-pressed": String(value === day),
+			"aria-label": [name, ...titles].join(", "),
+			title: titles.join("\n") || undefined,
+			tabindex: value === day || (!day.startsWith(month) && i === 0) ? 0 : -1,
+			click: () => pick(value),
+			keydown: (event: KeyboardEvent) => {
+				const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+
+				if (!step) return;
+
+				event.preventDefault();
+
+				const next = new Date(Date.parse(value) + step * 86_400_000).toISOString().slice(0, 10);
+
+				if (!next.startsWith(month)) {
+					shownMonth = next.slice(0, 7);
+					render();
+				}
+
+				document.querySelector<HTMLElement>(`[data-key="day-${next}"]`)?.focus();
+			},
+		}, String(i + 1));
+	});
+
+	return h(
+		"div",
+		{ class: "calendar" },
+		h(
+			"div",
+			{ class: "month" },
+			h("button", { class: "icon", "data-key": "previous", "aria-label": "Previous month", click: () => move(-1) }, "‹"),
+			h("span", { "aria-live": "polite" }, new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(first)),
+			h("button", { class: "icon", "data-key": "next", "aria-label": "Next month", click: () => move(1) }, "›"),
+		),
+		h("div", { class: "days" }, ...WEEKDAYS.map((name) => h("span", { "aria-hidden": "true" }, name)), ...blanks, ...cells),
+		h(
+			"div",
+			{ class: "row time" },
+			h("label", { for: "time" }, "Time"),
+			h("input", {
+				id: "time",
+				type: "time",
+				"data-key": "time",
+				value: time,
+				change: (event: Event) => vscode.postMessage({ type: "plan", time: (event.target as HTMLInputElement).value }),
+			}),
+			suggested && h("span", { class: "hint" }, "Your next free day"),
+		),
+	);
+}
+
+function checkItem(check: CheckState): HTMLElement {
+	const canShow = check.offset !== undefined || check.field !== undefined;
+
+	return h("li", { class: check.blocks ? "blocks" : "" }, canShow
+		? h("button", { class: "link", click: () => vscode.postMessage({ type: "show", offset: check.offset, field: check.field }) }, check.message)
+		: check.message);
+}
+
+function button(item: Button, click: () => void, disabled = false): HTMLElement {
+	return h("button", { class: item.primary ? "" : "secondary", title: item.title, "data-key": `button-${item.id}`, disabled, click }, item.label);
+}
+
+function renderCard(card: CardState): HTMLElement {
+	return h(
+		"section",
+		{ class: "card", "aria-busy": String(card.busy), "aria-labelledby": "card-heading" },
+		h("h2", { id: "card-heading", tabindex: -1, "data-key": "card-heading" }, card.heading),
+		card.calendar && calendar(card),
+		card.when && h("p", { class: "when" }, card.when),
+		card.address && h("p", { class: "address" }, card.address),
+		card.path && h(
+			"div",
+			{ class: "field" },
+			h("label", { for: "path" }, card.path.moves ? "Moves to" : "File"),
+			h("input", {
+				id: "path",
+				type: "text",
+				"data-key": "path",
+				value: card.path.value,
+				change: (event: Event) => vscode.postMessage({ type: "plan", path: (event.target as HTMLInputElement).value }),
+			}),
+		),
+		card.checks.length > 0 && h("h3", {}, card.checks.some((check) => check.blocks) ? "Fix this first" : "Worth a look"),
+		card.checks.length > 0 && h("ul", { class: "checks" }, ...card.checks.map(checkItem)),
+		...card.notes.map((note) => h("p", { class: "hint" }, note)),
+		card.error && h("p", { class: "error", role: "alert" }, card.error),
+		h(
+			"div",
+			{ class: "buttons" },
+			...card.confirm.map((item) => button(item, () => vscode.postMessage({ type: "confirm", id: item.id }), card.busy)),
+			button({ id: "cancel", label: "Cancel" }, () => vscode.postMessage({ type: "confirm", id: "cancel" })),
+		),
+	);
+}
+
+// --- The panel ---
+
+const app = document.getElementById("app")!;
+const top = h("div");
+const main = h("div", { class: "fields" });
+const more = h("details", {}, h("summary"));
+const bottom = h("div", { class: "bottom" });
+let fields = new Map<string, Field>();
+let shape = "";
+let state: DetailsState | undefined;
+let focusNext: string | undefined;
+
+app.append(top, main, more, bottom);
+
+function render(): void {
+	if (!state) return;
+
+	const { page, card, notice, error } = state;
+	const isNewCard = card && cardFor !== `${page?.file}|${card.mode}`;
+
+	if (!card || isNewCard) shownMonth = undefined;
+
+	cardFor = card && `${page?.file}|${card.mode}`;
+	fill(
+		top,
+		state.empty && h("p", { class: "empty" }, state.empty),
+		page && h(
+			"header",
+			{},
+			h("span", { class: `dot ${page.status}`, "aria-hidden": "true" }),
+			h("span", {}, [page.type, page.statusText].filter(Boolean).join(" · ")),
+			page.unsent && h("span", { class: "unsent", title: "The latest version is only on this computer" }, "↑ Not sent yet"),
+		),
+		page?.address && page.addressIsLive && h("button", { class: "link address", "data-key": "address", title: "Open on the live site", click: () => vscode.postMessage({ type: "openAddress" }) }, page.address),
+		error && h(
+			"div",
+			{ class: "notice warning", role: "alert" },
+			h("p", {}, `The front matter can't be read: ${error.message}`),
+			h("div", { class: "buttons" }, h("button", { click: () => vscode.postMessage({ type: "show", line: error.line }) }, "Show the Problem")),
+		),
+		state.readOnly && h("p", { class: "notice" }, state.readOnly),
+		notice && h(
+			"div",
+			{ class: `notice ${notice.warning ? "warning" : ""}`, role: "status" },
+			h("p", {}, notice.text),
+			notice.old && h("p", { class: "address" }, notice.new ? `Now: ${notice.old}` : notice.old),
+			notice.new && h("p", { class: "address" }, `New: ${notice.new}`),
+			h("div", { class: "buttons" }, ...notice.buttons.map((item) => button(item, () => vscode.postMessage({ type: "action", id: item.id })))),
+		),
+		card && renderCard(card),
+	);
+
+	const nextShape = JSON.stringify([page?.file, error !== undefined, state.fields.map((field) => [field.id, field.kind, field.multiple, field.more, field.withTime])]);
+
+	if (nextShape !== shape) {
+		// A different page or set of fields. What was being typed belongs to the old one, so send it first
+		for (const field of fields.values()) field.flush();
+
+		const focused = [...fields].find(([, field]) => field.element.contains(document.activeElement))?.[0];
+
+		shape = nextShape;
+		fields = new Map(state.fields.map((field) => [field.id, makeField(field, page?.file ?? "")]));
+
+		const extra = state.fields.filter((field) => field.more);
+
+		main.replaceChildren(...state.fields.filter((field) => !field.more).map((field) => fields.get(field.id)!.element));
+		more.replaceChildren(h("summary", {}, `More fields (${extra.length})`), h("div", { class: "fields" }, ...extra.map((field) => fields.get(field.id)!.element)));
+		more.hidden = extra.length === 0;
+
+		if (focused) fields.get(focused)?.focus();
+	} else {
+		for (const field of state.fields) fields.get(field.id)?.update(field, state.edit);
+	}
+
+	app.toggleAttribute("inert", false);
+	main.toggleAttribute("inert", Boolean(state.readOnly));
+	fill(
+		bottom,
+		!card && state.missing.length > 0 && h("p", { class: "hint" }, `Usually filled in: ${state.missing.join(", ")}`),
+		!card && state.actions.length > 0 && h("div", { class: "buttons" }, ...state.actions.map((item) => button(item, () => {
+			for (const field of fields.values()) field.flush();
+
+			vscode.postMessage({ type: "action", id: item.id });
+		}))),
+	);
+
+	if (isNewCard) {
+		const heading = document.getElementById("card-heading");
+
+		heading?.focus();
+		heading?.scrollIntoView({ block: "nearest" });
+	}
+
+	if (focusNext) focusField(focusNext);
+}
+
+function focusField(id: string): void {
+	const field = [...fields].find(([key]) => key.toLowerCase() === id.toLowerCase())?.[1];
+
+	if (!field) {
+		focusNext = id;
+
+		return;
+	}
+
+	focusNext = undefined;
+
+	if (more.contains(field.element)) more.open = true;
+
+	field.focus();
+	field.element.scrollIntoView({ block: "nearest" });
+}
+
+window.addEventListener("message", ({ data }: MessageEvent<ToDetails>) => {
+	if (data.type === "state") {
+		({ state } = data);
+		render();
+	} else if (data.type === "focus") {
+		focusField(data.field);
+	}
+});
+
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape" && state?.card) vscode.postMessage({ type: "confirm", id: "cancel" });
+});
+
+window.addEventListener("blur", () => {
+	for (const field of fields.values()) field.flush();
+});
+
+vscode.postMessage({ type: "ready" });

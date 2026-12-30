@@ -1,0 +1,116 @@
+import * as vscode from "vscode";
+import { getField, readFrontMatter, setField, toList } from "./frontMatter";
+import { predictPage } from "./overlay";
+import { sameUrl } from "./search";
+import { sentText } from "./send";
+import { hugoPath, SiteStore } from "./siteStore";
+
+export interface AddressChange {
+	/** Address people can reach the page at now. */
+	live: string;
+	/** Address it would get. The same as the live one when a slug keeps it. */
+	next: string;
+	/** Set when a slug was added to keep the live address. */
+	kept: boolean;
+	/** Text that keeps the live address, or undefined when a slug can't do that. */
+	keep?: string;
+	/** Text that uses the new address and redirects the old one. */
+	useNew: string;
+}
+
+/** Notices when an edit would change the address of a page that is already live. */
+export class Addresses {
+	/** Live address by file and the text that was sent. */
+	private readonly known = new Map<string, { text: string; url: string | undefined }>();
+
+	/** The address a page has on the live site, or undefined when it isn't there. */
+	async live(store: SiteStore, file: string): Promise<{ url: string; text: string } | undefined> {
+		const source = store.sourceOf(file);
+		const cached = this.known.get(file);
+
+		if (!store.remote) {
+			// Without a remote, the page as it was when first seen is the best guess
+			if (cached) return cached.url ? { url: cached.url, text: cached.text } : undefined;
+
+			const page = store.pageFor(file);
+			const text = await readSaved(file);
+
+			this.known.set(file, { text, url: page?.status === "published" ? page.url : undefined });
+
+			return this.live(store, file);
+		}
+
+		const text = await sentText(store.remote, file);
+
+		if (text === undefined || !store.config) return undefined;
+
+		if (cached?.text !== text) {
+			const page = await predictPage(hugoPath(), store.root, store.config, source, text);
+
+			this.known.set(file, { text, url: page?.status === "published" && page.url ? page.url : undefined });
+		}
+
+		const { url } = this.known.get(file)!;
+
+		return url ? { url, text } : undefined;
+	}
+
+	/** Forgets a page, for after its new address went live. */
+	forget(file: string): void {
+		this.known.delete(file);
+	}
+
+	async check(store: SiteStore, document: vscode.TextDocument): Promise<AddressChange | undefined> {
+		if (!store.config) return undefined;
+
+		const text = document.getText();
+		const matter = readFrontMatter(text);
+
+		if (!matter || matter.error || matter.format === "json") return undefined;
+
+		const file = document.uri.fsPath;
+		const live = await this.live(store, file);
+
+		if (!live) return undefined;
+
+		const before = readFrontMatter(live.text);
+
+		// The address only depends on the front matter while the file stays where it is
+		if (before && live.text.slice(before.start, before.end) === text.slice(matter.start, matter.end)) return undefined;
+
+		const source = store.sourceOf(file);
+		const predict = async (candidate: string): Promise<string | undefined> => (await predictPage(hugoPath(), store.root, store.config!, source, candidate))?.url;
+		const next = await predict(text);
+		const base = store.config.basePath;
+		const alias = base !== "/" && live.url.startsWith(base) ? live.url.slice(base.length - 1) : live.url;
+		const aliases = toList(getField(matter.data, ["aliases"]));
+
+		if (!next) return undefined;
+
+		const oldSlug = before && getField(before.data, ["slug"]);
+		const slug = getField(matter.data, ["slug"]);
+
+		if (sameUrl(next, live.url)) {
+			if (typeof slug !== "string" || slug === oldSlug) return undefined;
+
+			const without = setField(text, ["slug"], typeof oldSlug === "string" ? oldSlug : undefined);
+			const other = await predict(without);
+
+			return other && !sameUrl(other, live.url)
+				? { live: live.url, next: other, kept: true, useNew: setField(without, ["aliases"], [...aliases, alias]) }
+				: undefined;
+		}
+
+		// Someone already chose to redirect the old address
+		if (aliases.some((item) => sameUrl(item.startsWith("/") ? item : `/${item}`, alias))) return undefined;
+
+		const keep = setField(text, ["slug"], decodeURIComponent(live.url.replace(/\/+$/, "").split("/").pop() ?? ""));
+		const canKeep = sameUrl(await predict(keep) ?? "", live.url);
+
+		return { live: live.url, next, kept: false, keep: canKeep ? keep : undefined, useNew: setField(text, ["aliases"], [...aliases, alias]) };
+	}
+}
+
+async function readSaved(file: string): Promise<string> {
+	return new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(file)));
+}

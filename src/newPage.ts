@@ -1,0 +1,163 @@
+import * as fs from "fs";
+import * as path from "path";
+import * as vscode from "vscode";
+import { dayIn, formatLike, localZone } from "./dates";
+import { DateText, getField, readFrontMatter, setField } from "./frontMatter";
+import { newPath, slugify } from "./publish";
+import { isBundleFile, isInside, runHugo } from "./site";
+import { hugoPath, SiteStore } from "./siteStore";
+import { ContentType, usesDate } from "./types";
+import { errorText } from "./ui";
+
+/** Creates a post without asking anything when the site has a place for drafts. */
+export async function newPost(store: SiteStore): Promise<string | undefined> {
+	await store.ready();
+
+	const type = store.mainType;
+
+	if (!type) {
+		void vscode.window.showErrorMessage(store.error?.message ?? "This site couldn't be read.");
+
+		return undefined;
+	}
+
+	return create(store, type);
+}
+
+/** Asks for the type of content first. */
+export async function newOther(store: SiteStore): Promise<string | undefined> {
+	await store.ready();
+
+	const types = [...store.types].sort((a, b) => Number(b.isMain) - Number(a.isMain) || Number(b.section === "") - Number(a.section === "") || a.label.localeCompare(b.label));
+	const picked = await vscode.window.showQuickPick(
+		types.map((type) => ({ label: type.singular, description: type.section ? type.folder : undefined, type })),
+		{ placeHolder: "What do you want to create?" },
+	);
+
+	return picked && create(store, picked.type);
+}
+
+function timestamp(): string {
+	const now = new Date();
+	const pad = (value: number): string => String(value).padStart(2, "0");
+
+	return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
+async function create(store: SiteStore, type: ContentType): Promise<string | undefined> {
+	const { bundle, extension } = type.pattern;
+	let source: string;
+	let title: string | undefined;
+
+	if (type.draftMode.kind === "folder") {
+		// The real name comes from the title when it's published
+		source = `${type.draftMode.folder}/${timestamp()}${bundle ? `/index${extension}` : extension}`;
+	} else {
+		title = (await vscode.window.showInputBox({ title: `New ${type.singular}`, prompt: "Title", ignoreFocusOut: true }))?.trim();
+
+		if (!title) return undefined;
+
+		let folder = "";
+
+		if (type.pattern.template.startsWith(":folder") && type.pattern.folders.length > 0) {
+			const picked = await vscode.window.showQuickPick([...type.pattern.folders, "Not in a folder"], { title: `New ${type.singular}`, placeHolder: "Which folder does it belong in?", ignoreFocusOut: true });
+
+			if (picked === undefined) return undefined;
+
+			folder = type.pattern.folders.includes(picked) ? picked : "";
+		}
+
+		const suggested = newPath(type, slugify(title), dayIn(new Date(), localZone()), folder);
+		const typed = await vscode.window.showInputBox({
+			title: `New ${type.singular}`,
+			prompt: usesDate(type.pattern.template) ? "File. The date in it follows the day you publish" : "File",
+			value: suggested,
+			valueSelection: [suggested.length, suggested.length],
+			ignoreFocusOut: true,
+			validateInput: (value) => problemWith(store, value.trim()),
+		});
+
+		if (!typed) return undefined;
+
+		source = typed.trim();
+	}
+
+	const file = path.join(store.root, source);
+
+	try {
+		await runArchetype(store, type, source);
+	} catch (err) {
+		const choice = await vscode.window.showWarningMessage(`Hugo couldn't create the page from its archetype. ${errorText(err)}`, "Create a Basic Page");
+
+		if (!choice) return undefined;
+
+		await fs.promises.mkdir(path.dirname(file), { recursive: true });
+		await fs.promises.writeFile(file, basicPage(type), { flag: fs.existsSync(file) ? "w" : "wx" });
+	}
+
+	await finish(store, type, file, title);
+	await store.refresh();
+
+	return file;
+}
+
+function problemWith(store: SiteStore, source: string): string | undefined {
+	const file = path.join(store.root, source);
+
+	if (!isInside(path.join(store.root, store.config!.contentDir), file) || !/\.\w+$/.test(source)) return `Use a file inside ${store.config!.contentDir}/`;
+
+	return fs.existsSync(file) ? "This file already exists" : undefined;
+}
+
+/** Lets Hugo pick and fill in the archetype. */
+async function runArchetype(store: SiteStore, type: ContentType, source: string): Promise<void> {
+	const inContent = source.slice(store.config!.contentDir.length + 1);
+	// Hugo chooses by the first folder, which only fits a drafts folder that has an archetype of its own
+	const inTopDrafts = inContent.startsWith("drafts/");
+	const has = (name: string): boolean => store.config!.archetypeDirs.some((dir) => fs.existsSync(path.join(dir, `${name}.md`)) || fs.existsSync(path.join(dir, name)));
+	const kind = inTopDrafts ? has("drafts") ? "drafts" : type.section : type.section;
+	const isFolder = kind !== "" && store.config!.archetypeDirs.some((dir) => fs.existsSync(path.join(dir, kind, "index.md")));
+	const target = isFolder && isBundleFile(inContent) ? path.posix.dirname(inContent) : inContent;
+
+	await runHugo(hugoPath(), ["new", "content", ...kind ? ["--kind", kind] : [], target], store.root);
+
+	if (!fs.existsSync(path.join(store.root, source))) throw new Error(`Hugo didn't create ${source}.`);
+}
+
+function basicPage(type: ContentType): string {
+	const usual = type.fields.filter((field) => field.usual && field.path.length === 1 && !["date", "readonly", "boolean", "number"].includes(field.kind));
+	const names = usual.map((field) => `${field.path[0]}:${field.multiple || field.kind === "taxonomy" || field.kind === "list" ? "\n  -" : " \"\""}`);
+
+	return ["---", ...names.some((name) => /^title:/i.test(name)) ? [] : ["title: \"\""], ...names, "draft: true", "---", "", ""].join("\n");
+}
+
+/** Makes sure the page is a draft with the right title, as archetypes often leave that out or guess it from the file. */
+async function finish(store: SiteStore, type: ContentType, file: string, title: string | undefined): Promise<void> {
+	const text = await fs.promises.readFile(file, "utf8");
+	const matter = readFrontMatter(text);
+
+	if (matter?.error || matter?.format === "json") return;
+
+	const data = matter?.data ?? {};
+	let result = text;
+
+	if (getField(data, ["draft"]) !== true) result = setField(result, ["draft"], true);
+
+	if (title !== undefined) {
+		if (getField(data, ["title"]) !== title) result = setField(result, ["title"], title);
+
+		if (usesDate(type.pattern.template) && getField(data, [type.dateField]) === undefined) {
+			result = setField(result, [type.dateField], new DateText(formatLike(type.dateExample, new Date(), store.config!.timeZone)));
+		}
+	} else if (/^\d{8} \d{6}$/.test(String(getField(data, ["title"]) ?? "").replace("-", " "))) {
+		// A title made from the timestamp isn't a title
+		result = setField(result, ["title"], "");
+	}
+
+	// Leave room to write
+	const end = readFrontMatter(result);
+
+	if (end && result.slice(end.bodyStart).trim() === "") result = `${result.trimEnd()}\n\n`;
+
+	if (result !== text) await fs.promises.writeFile(file, result);
+}

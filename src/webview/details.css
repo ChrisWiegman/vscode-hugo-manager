@@ -1,0 +1,315 @@
+@import "./base.css";
+
+body {
+	padding: 8px 12px 24px;
+}
+
+p,
+h2,
+h3 {
+	margin: 0;
+}
+
+header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 2px;
+	font-weight: 600;
+}
+
+.dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border: 2px solid var(--vscode-disabledForeground);
+	border-radius: 50%;
+}
+
+.dot.none {
+	display: none;
+}
+
+.dot.published {
+	border-color: var(--vscode-charts-green);
+	background: var(--vscode-charts-green);
+}
+
+.dot.draft {
+	border-color: var(--vscode-charts-yellow);
+}
+
+.dot.scheduled {
+	border-color: var(--vscode-charts-blue);
+	background: linear-gradient(90deg, var(--vscode-charts-blue) 50%, transparent 50%);
+}
+
+.unsent {
+	flex: none;
+	margin-left: auto;
+	color: var(--vscode-descriptionForeground);
+	font-weight: 400;
+}
+
+.address,
+.raw {
+	overflow-wrap: anywhere;
+	font-family: var(--vscode-editor-font-family);
+	font-size: 0.92em;
+}
+
+.empty {
+	color: var(--vscode-descriptionForeground);
+}
+
+.fields {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-top: 12px;
+}
+
+.field > label,
+.field > .label {
+	display: block;
+	margin-bottom: 3px;
+	font-weight: 600;
+}
+
+.field.check {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.field.check > label {
+	margin: 0;
+}
+
+textarea {
+	display: block;
+	resize: none;
+	overflow: hidden;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.field .buttons {
+	margin-top: 6px;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0 0 4px;
+	padding: 0;
+	list-style: none;
+}
+
+.chips li {
+	display: flex;
+	align-items: center;
+	max-width: 100%;
+	padding-left: 8px;
+	border-radius: 4px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+}
+
+.chips span {
+	overflow-wrap: anywhere;
+}
+
+.chips button {
+	padding: 2px 7px;
+	border: 0;
+	background: none;
+	color: inherit;
+}
+
+.chips button:hover {
+	background: none;
+	opacity: 0.7;
+}
+
+.suggest {
+	position: relative;
+}
+
+.suggest ul {
+	position: absolute;
+	z-index: 1;
+	right: 0;
+	left: 0;
+	max-height: 200px;
+	margin: 2px 0 0;
+	padding: 4px;
+	overflow-y: auto;
+	border: 1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-widget-border));
+	border-radius: 4px;
+	background: var(--vscode-editorSuggestWidget-background);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+	color: var(--vscode-editorSuggestWidget-foreground);
+	list-style: none;
+}
+
+.suggest li {
+	padding: 3px 6px;
+	border-radius: 3px;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.suggest li:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.suggest li[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+}
+
+details {
+	margin-top: 14px;
+}
+
+summary {
+	cursor: pointer;
+}
+
+.bottom {
+	margin-top: 16px;
+}
+
+.notice,
+.card {
+	margin-top: 10px;
+	padding: 10px;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background);
+}
+
+.notice.warning {
+	border-color: var(--vscode-inputValidation-warningBorder);
+	background: var(--vscode-inputValidation-warningBackground);
+	color: var(--vscode-inputValidation-warningForeground, inherit);
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.card h2 {
+	font-size: 1.1em;
+	outline: none;
+}
+
+.card h3 {
+	font-size: 1em;
+}
+
+.when {
+	font-weight: 600;
+}
+
+.checks {
+	margin: 0;
+	padding-left: 18px;
+}
+
+.checks .blocks::marker {
+	color: var(--vscode-errorForeground);
+}
+
+.error {
+	color: var(--vscode-errorForeground);
+}
+
+.month {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-weight: 600;
+}
+
+button.icon {
+	border-color: transparent;
+	background: none;
+	color: inherit;
+	font-size: 1.2em;
+}
+
+.days {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 2px;
+	text-align: center;
+}
+
+.days span {
+	color: var(--vscode-descriptionForeground);
+	font-size: 0.85em;
+}
+
+.day {
+	position: relative;
+	padding: 5px 0;
+	border: 1px solid transparent;
+	background: none;
+	color: inherit;
+}
+
+.day:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.day.past {
+	color: var(--vscode-disabledForeground);
+}
+
+.day.today {
+	border-color: var(--vscode-focusBorder);
+}
+
+.day.planned::after {
+	position: absolute;
+	bottom: 2px;
+	left: calc(50% - 2px);
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: var(--vscode-charts-blue);
+	content: "";
+}
+
+.day[aria-pressed="true"] {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+
+.day[aria-pressed="true"]::after {
+	background: currentcolor;
+}
+
+.time {
+	margin-top: 8px;
+}
+
+.time input {
+	width: auto;
+}

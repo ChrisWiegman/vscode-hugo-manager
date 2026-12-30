@@ -1,0 +1,164 @@
+import { execFile } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import { toPosix } from "./site";
+
+const TIMEOUT_MS = 180_000;
+
+export class SendError extends Error {
+	/** Whether the person needs VS Code's own Git tools to go on. */
+	constructor(message: string, readonly conflict = false) {
+		super(message);
+	}
+}
+
+export interface Remote {
+	/** Folder of the repository, which can be above the site. */
+	top: string;
+	remote: string;
+	branch: string;
+	/** Such as origin/main. */
+	upstream: string;
+}
+
+export function git(cwd: string, args: string[]): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
+
+		execFile("git", args, { cwd, env, timeout: TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+			if (err) {
+				reject(new SendError((stderr || stdout || err.message).trim()));
+			} else {
+				resolve(stdout);
+			}
+		});
+	});
+}
+
+/** Finds where the site is sent, or undefined without Git, a branch or a remote to send to. */
+export async function findRemote(root: string): Promise<Remote | undefined> {
+	try {
+		const top = (await git(root, ["rev-parse", "--show-toplevel"])).trim();
+		const branch = (await git(root, ["symbolic-ref", "--short", "HEAD"])).trim();
+		const remote = (await git(root, ["config", `branch.${branch}.remote`])).trim();
+		const upstream = (await git(root, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`])).trim();
+
+		// Git resolves links in the path, so compare against the real one
+		return remote && remote !== "." ? { top: fs.realpathSync(top), remote, branch, upstream } : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+const split = (output: string): string[] => output.split("\0").filter(Boolean);
+
+function relative(remote: Remote, file: string): string {
+	const dir = path.dirname(file);
+	const real = fs.existsSync(dir) ? path.join(fs.realpathSync(dir), path.basename(file)) : file;
+
+	return toPosix(path.relative(remote.top, real));
+}
+
+const literal = (names: string[]): string[] => names.map((name) => `:(literal)${name}`);
+
+/** Changed files that aren't committed, relative to the repository. */
+async function uncommitted(remote: Remote, paths: string[] = []): Promise<string[]> {
+	const output = await git(remote.top, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ...literal(paths)]);
+
+	return split(output).map((line) => line.slice(3));
+}
+
+/** Files in the folder that only exist on this computer in their current form, as absolute paths. */
+export async function unsentFiles(remote: Remote, dir: string): Promise<Set<string>> {
+	const folder = relative(remote, dir);
+	const [changed, committed] = await Promise.all([
+		uncommitted(remote, [folder]),
+		git(remote.top, ["diff", "--name-only", "-z", "--no-renames", `${remote.upstream}...HEAD`, "--", folder]).then(split),
+	]);
+	const root = path.resolve(dir);
+
+	return new Set([...changed, ...committed].map((file) => path.join(root, path.posix.relative(folder, file))));
+}
+
+/** The text of a file as it was last sent, or undefined when it never was. */
+export async function sentText(remote: Remote, file: string): Promise<string | undefined> {
+	try {
+		return await git(remote.top, ["show", `${remote.upstream}:${relative(remote, file)}`]);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Subjects of commits that are waiting and would go along. */
+export async function waitingCommits(remote: Remote): Promise<string[]> {
+	return (await git(remote.top, ["log", "--format=%s", `${remote.upstream}..HEAD`])).split("\n").filter(Boolean);
+}
+
+async function commit(remote: Remote, files: string[], message: string): Promise<void> {
+	const paths = [...new Set(files.map((file) => relative(remote, file)))];
+	const ours = await uncommitted(remote, paths);
+
+	if (ours.length === 0) return;
+
+	const present = ours.filter((file) => fs.existsSync(path.join(remote.top, file)));
+
+	if (present.length > 0) await git(remote.top, ["add", "--", ...literal(present)]);
+
+	// A file that was added but never committed and is gone again isn't known to the commit
+	const known = new Set(split(await git(remote.top, ["ls-files", "-z", "--", ...literal(ours)])));
+	const tracked = new Set(split(await git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...ours])));
+	const names = ours.filter((file) => known.has(file) || tracked.has(file));
+
+	// "only" leaves anything else that was staged out of the commit, and still staged after it
+	if (names.length > 0) await git(remote.top, ["commit", "--quiet", "--only", "-m", message, "--", ...literal(names)]);
+}
+
+async function combine(remote: Remote): Promise<void> {
+	await git(remote.top, ["fetch", "--quiet", remote.remote]);
+
+	const incoming = split(await git(remote.top, ["diff", "--name-only", "-z", "--no-renames", `HEAD...${remote.upstream}`]));
+
+	if ((await git(remote.top, ["rev-list", "--count", `HEAD..${remote.upstream}`])).trim() === "0") return;
+
+	const local = new Set(await uncommitted(remote));
+	const overlap = incoming.filter((file) => local.has(file));
+
+	if (overlap.length > 0) {
+		throw new SendError(`The site has newer changes to files you have also changed: ${overlap.join(", ")}`, true);
+	}
+
+	try {
+		await git(remote.top, ["rebase", "--quiet", "--autostash", remote.upstream]);
+	} catch (err) {
+		await git(remote.top, ["rebase", "--abort"]).catch(() => undefined);
+
+		throw new SendError(`The site has newer changes that conflict with yours. ${err instanceof Error ? err.message.split("\n")[0] : ""}`.trim(), true);
+	}
+}
+
+/** Commits only these files and folders, brings in anything newer and pushes. */
+export async function send(remote: Remote, files: string[], message: string): Promise<void> {
+	const busy = ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD"];
+	const dir = path.resolve(remote.top, (await git(remote.top, ["rev-parse", "--git-dir"])).trim());
+
+	if (busy.some((name) => fs.existsSync(path.join(dir, name)))) {
+		throw new SendError("Git is in the middle of combining changes. Finish that first.", true);
+	}
+
+	await commit(remote, files, message);
+
+	const target = (await git(remote.top, ["config", `branch.${remote.branch}.merge`])).trim();
+
+	for (let attempt = 1; ; attempt++) {
+		await combine(remote);
+
+		try {
+			await git(remote.top, ["push", "--quiet", remote.remote, `HEAD:${target}`]);
+
+			return;
+		} catch (err) {
+			// Something else was pushed in between, so combine once more
+			if (attempt === 3 || !/rejected|fetch first|non-fast-forward/i.test(String(err))) throw err;
+		}
+	}
+}

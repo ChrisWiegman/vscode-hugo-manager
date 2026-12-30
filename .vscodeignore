@@ -1,0 +1,33 @@
+# Dev tooling and config
+.vscode/**
+.vscode-test/**
+.github/**
+.changes/**
+.changie.yaml
+eslint.config.mjs
+.npmrc
+Makefile
+tsconfig.json
+tsconfig.webview.json
+esbuild.mjs
+package-lock.json
+
+# Source (what ships is bundled in dist/)
+src/**
+test/**
+assets/icon.svg
+
+# Test output
+out/**
+
+# Dependencies are bundled
+node_modules/**
+
+# Misc
+.gitignore
+**/*.map
+**/.DS_Store
+.claude/**
+CLAUDE.md
+plan.md
+research.md

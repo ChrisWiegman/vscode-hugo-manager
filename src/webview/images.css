@@ -1,0 +1,131 @@
+@import "./base.css";
+
+html,
+body,
+#app {
+	height: 100%;
+}
+
+body {
+	padding: 0;
+}
+
+#app {
+	display: flex;
+	flex-direction: column;
+}
+
+header {
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+p,
+h2,
+h3 {
+	margin: 0;
+}
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.bar select {
+	width: auto;
+}
+
+.bar .hint {
+	white-space: nowrap;
+}
+
+.content {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+main {
+	flex: 1;
+	padding: 4px 16px 24px;
+	overflow-y: auto;
+}
+
+h2 {
+	margin: 14px 0 6px;
+	font-size: 1em;
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	gap: 8px;
+}
+
+.tile {
+	display: block;
+	min-width: 0;
+	padding: 4px;
+	border: 1px solid transparent;
+	background: none;
+	color: inherit;
+}
+
+.tile:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.tile[aria-current] {
+	border-color: var(--vscode-focusBorder);
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+.tile img {
+	display: block;
+	width: 100%;
+	height: 100px;
+	border-radius: 3px;
+	background: var(--vscode-editorWidget-background);
+	object-fit: cover;
+}
+
+.tile span {
+	display: block;
+	margin-top: 4px;
+	overflow: hidden;
+	font-size: 0.9em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+aside {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 280px;
+	padding: 16px;
+	overflow-y: auto;
+	border-left: 1px solid var(--vscode-panel-border);
+}
+
+aside img {
+	max-width: 100%;
+	max-height: 260px;
+	object-fit: contain;
+}
+
+aside h3 {
+	font-size: 1em;
+}
+
+aside ul {
+	margin: 0;
+	padding-left: 18px;
+}
+
+.path {
+	overflow-wrap: anywhere;
+	font-family: var(--vscode-editor-font-family);
+}

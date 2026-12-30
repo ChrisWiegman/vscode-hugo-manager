@@ -1,0 +1,340 @@
+import * as fs from "fs";
+import * as path from "path";
+import { addDays, dateIn, Day, dayIn, formatLike, localZone, shortDay, timeIn, weekday } from "./dates";
+import { Data, DateText, getField, setField, toList } from "./frontMatter";
+import { imageReferences, isExternal, resolveImage, withoutCode } from "./images";
+import { sameUrl } from "./search";
+import { displayTitle, isBundleFile, SiteConfig, SitePage } from "./site";
+import { ContentType, draftFolderOf, emptyUsualFields, fillTemplate, nameInPath, usesDate } from "./types";
+
+/** A name for a file, made from a title. */
+export function slugify(title: string): string {
+	return title.trim().toLowerCase()
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/[\s_/]+/g, "-")
+		.replace(/[^\p{L}\p{N}-]/gu, "")
+		.replace(/-{2,}/g, "-")
+		.replace(/^-+|-+$/g, "") || "untitled";
+}
+
+/** Where a new page would go, relative to the site root. */
+export function newPath(type: ContentType, name: string, day: Day, folder = ""): string {
+	const { template, bundle, extension } = type.pattern;
+	const filled = fillTemplate(template, day, name).replace(":folder/", folder ? `${folder}/` : "");
+
+	return `${type.folder}/${filled}${bundle ? `/index${extension}` : extension}`;
+}
+
+/** Where a page belongs once it is published. It only moves out of a drafts folder or when its path holds the date. */
+export function publishedPath(source: string, type: ContentType, types: ContentType[], title: string, day: Day, oldDay?: string): string {
+	const suffix = isBundleFile(source) ? `/${path.posix.basename(source)}` : path.posix.extname(source);
+
+	if (draftFolderOf(source, types)) {
+		const template = type.pattern.template.replace(":folder/", "");
+
+		return `${type.folder}/${fillTemplate(template, day, slugify(title))}${languageOf(source)}${suffix}`;
+	}
+
+	const relative = source.slice(type.folder.length + 1);
+
+	if (!usesDate(type.pattern.template)) return source;
+
+	// Without its old date, a path only has its date recognized when it matches the usual form
+	const name = nameInPath(relative, oldDay ?? dayInPath(relative, type.pattern.template));
+
+	return `${type.folder}/${fillTemplate(type.pattern.template, day, name)}${suffix}`;
+}
+
+/** The ".de" of a translation such as post.de.md, which would be lost with a new name. */
+function languageOf(source: string): string {
+	return isBundleFile(source) ? "" : /\.[a-z]{2}(?:-[a-z]+)*(?=\.\w+$)/i.exec(source)?.[0] ?? "";
+}
+
+function dayInPath(relative: string, template: string): string | undefined {
+	const pattern = template
+		.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+		.replace(":year", "(?<y>\\d{4})")
+		.replace(":month", "(?<m>\\d{2})")
+		.replace(":day", "(?<d>\\d{2})")
+		.replace(/:year|:month|:day/g, "\\d+")
+		.replace(":name", "[^/]+");
+	const groups = new RegExp(`^${pattern}`).exec(relative)?.groups;
+
+	return groups ? `${groups.y ?? "2000"}-${groups.m ?? "01"}-${groups.d ?? "01"}` : undefined;
+}
+
+// --- Posting days ---
+
+export interface Rhythm {
+	/** Days of the week, with 0 for Sunday. */
+	days: number[];
+	time: string;
+}
+
+/** The days and time someone usually posts, or undefined when there is no clear pattern. */
+export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | undefined {
+	const dates = pages.slice(0, 20).map((page) => page.date).filter((date) => date !== undefined);
+
+	if (dates.length < 8) return undefined;
+
+	const count = <T>(values: T[]): [T, number][] => [...values.reduce((map, value) => map.set(value, (map.get(value) ?? 0) + 1), new Map<T, number>())].sort((a, b) => b[1] - a[1]);
+	const days: number[] = [];
+	let covered = 0;
+
+	for (const [day, times] of count(dates.map((date) => weekday(date.slice(0, 10))))) {
+		if (days.length === 3 || covered >= dates.length * 0.9) break;
+
+		// A day used once isn't a habit
+		if (times < 2) break;
+
+		days.push(day);
+		covered += times;
+	}
+
+	if (covered < dates.length * 0.9) return undefined;
+
+	const [time, uses] = count(dates.map((date) => timeIn(new Date(date), zone)))[0];
+
+	return { days: days.sort(), time: uses >= dates.length / 2 ? time : "09:00" };
+}
+
+/** The first usual posting day from tomorrow that has nothing planned. */
+export function nextFreeDay(rhythm: Rhythm, taken: Set<Day>, today: Day): Day | undefined {
+	for (let i = 1; i <= 120; i++) {
+		const day = addDays(today, i);
+
+		if (rhythm.days.includes(weekday(day)) && !taken.has(day)) return day;
+	}
+
+	return undefined;
+}
+
+/** Days that already have a post, with the titles. */
+export function plannedDays(pages: SitePage[], zone = localZone()): Map<Day, string[]> {
+	const days = new Map<Day, string[]>();
+
+	for (const page of pages) {
+		if (page.draft || !(page.publishDate ?? page.date)) continue;
+
+		const day = dayIn(new Date((page.publishDate ?? page.date)!), zone);
+
+		days.set(day, [...days.get(day) ?? [], displayTitle(page)]);
+	}
+
+	return days;
+}
+
+// --- Scheduled builds ---
+
+function cronField(field: string, min: number, max: number): Set<number> {
+	const names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+	const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+	const read = (text: string): number => {
+		const lower = text.toLowerCase();
+
+		if (names.includes(lower)) return names.indexOf(lower);
+
+		return months.includes(lower) ? months.indexOf(lower) + 1 : Number(text);
+	};
+	const values = new Set<number>();
+
+	for (const part of field.split(",")) {
+		const [range, step] = part.split("/");
+		const [from, to] = range === "*" ? [min, max] : range.split("-").map(read);
+		const end = to ?? (step ? max : from);
+
+		for (let i = from; i <= end; i += Number(step ?? 1) || 1) values.add(i);
+	}
+
+	return values;
+}
+
+/** The next time a cron schedule runs, in UTC as GitHub does. */
+export function nextRun(cron: string, after: Date): Date | undefined {
+	const fields = cron.trim().split(/\s+/);
+
+	if (fields.length !== 5) return undefined;
+
+	const minutes = [...cronField(fields[0], 0, 59)].sort((a, b) => a - b);
+	const hours = [...cronField(fields[1], 0, 23)].sort((a, b) => a - b);
+	const days = cronField(fields[2], 1, 31);
+	const months = cronField(fields[3], 1, 12);
+	const weekdays = new Set([...cronField(fields[4], 0, 7)].map((day) => day % 7));
+	const start = Date.UTC(after.getUTCFullYear(), after.getUTCMonth(), after.getUTCDate());
+
+	for (let i = 0; i < 400; i++) {
+		const date = new Date(start + i * 86_400_000);
+		const inMonth = days.has(date.getUTCDate());
+		const inWeek = weekdays.has(date.getUTCDay());
+		// With both set, cron runs when either matches
+		const matches = fields[2] !== "*" && fields[4] !== "*" ? inMonth || inWeek : inMonth && inWeek;
+
+		if (!months.has(date.getUTCMonth() + 1) || !matches) continue;
+
+		for (const hour of hours) {
+			for (const minute of minutes) {
+				const time = new Date(date.getTime() + (hour * 60 + minute) * 60_000);
+
+				if (time >= after) return time;
+			}
+		}
+	}
+
+	return undefined;
+}
+
+/** Schedules of the workflows that build or deploy the site. */
+export function buildSchedules(root: string): string[] {
+	const dir = path.join(root, ".github", "workflows");
+
+	if (!fs.existsSync(dir)) return [];
+
+	return fs.readdirSync(dir)
+		.filter((file) => /\.ya?ml$/.test(file))
+		.map((file) => fs.readFileSync(path.join(dir, file), "utf8").replace(/^\s*#.*$/gm, ""))
+		// Other scheduled jobs on the site, such as checking links, don't put anything online
+		.filter((text) => /\bhugo\b(?!-)/i.test(text) && /deploy|gh-pages|publish_dir|upload-pages|rsync|netlify|wrangler|s3 sync/i.test(text))
+		.flatMap((text) => [...text.matchAll(/^\s*-\s*cron:\s*(["'])(.*?)\1/gm)].map((match) => match[2]));
+}
+
+export function nextBuild(schedules: string[], after: Date): Date | undefined {
+	return schedules
+		.map((cron) => nextRun(cron, after))
+		.filter((date) => date !== undefined)
+		.sort((a, b) => a.getTime() - b.getTime())[0];
+}
+
+// --- Text of a page ---
+
+/** Name of the publish date field, when the file has 1 that Hugo would use instead of the date. */
+function publishField(data: Data, type: ContentType, config: SiteConfig): string | undefined {
+	return config.publishDateFields.find((name) => name.toLowerCase() !== type.dateField.toLowerCase() && !config.dateFields.slice(0, 1).includes(name) && getField(data, [name]) !== undefined && !/^(?:lastmod|modified)$/i.test(name));
+}
+
+export function publishText(text: string, data: Data, type: ContentType, config: SiteConfig, date: Date, forceDraftField = false): string {
+	const own = getField(data, [type.dateField]);
+	const value = new DateText(formatLike(typeof own === "string" && !type.dateExample ? own : type.dateExample, date, config.timeZone));
+	let result = setField(text, [type.dateField], value);
+	const other = publishField(data, type, config);
+
+	if (other) result = setField(result, [other], value);
+
+	return setField(result, ["draft"], type.writesDraftFalse || forceDraftField ? false : undefined);
+}
+
+export function draftText(text: string, type: ContentType, removeDate: boolean): string {
+	const result = setField(text, ["draft"], true);
+
+	return removeDate ? setField(result, [type.dateField], undefined) : result;
+}
+
+// --- Checks ---
+
+export interface Check {
+	message: string;
+	/** Offset in the file to show, or a field of the front matter. */
+	offset?: number;
+	field?: string[];
+	blocks?: boolean;
+}
+
+export interface CheckInput {
+	file: string;
+	data: Data;
+	body: string;
+	bodyStart: number;
+	type: ContentType;
+	pages: SitePage[];
+	root: string;
+	config: SiteConfig;
+	date: Date;
+}
+
+/** Everything worth fixing before a page goes live. Only a missing title stops it. */
+export function checkPage(input: CheckInput): Check[] {
+	const { data, body, bodyStart, type, pages, root, config, date, file } = input;
+	const checks: Check[] = [];
+
+	if (toList(getField(data, ["title"])).length === 0) checks.push({ message: "Add a title before publishing.", field: ["title"], blocks: true });
+
+	for (const field of emptyUsualFields(type, data)) {
+		checks.push({ message: `Usually filled in: ${field.label.toLowerCase()}`, field: field.path });
+	}
+
+	for (const link of internalLinks(body)) {
+		const target = pages.find((page) => page.url && sameUrl(page.url, link.url));
+		const offset = bodyStart + link.offset;
+
+		if (!target) {
+			if (!isOtherFile(link.url, root, config, pages)) checks.push({ message: `No page found at ${link.url}`, offset });
+		} else if (target.status === "draft") {
+			checks.push({ message: `Links to a draft: ${displayTitle(target)}`, offset });
+		} else if (target.status === "expired") {
+			checks.push({ message: `Links to an expired page: ${displayTitle(target)}`, offset });
+		} else if (target.publishDate && target.file !== file && new Date(target.publishDate) > date) {
+			checks.push({ message: `Links to a page that isn't live until ${shortDay(target.publishDate.slice(0, 10))}: ${displayTitle(target)}`, offset });
+		}
+	}
+
+	for (const image of imageReferences(body, data)) {
+		const offset = image.offset === undefined ? undefined : bodyStart + image.offset;
+
+		if (!isExternal(image.path) && !resolveImage(image.path, file, root, config)) {
+			checks.push({ message: `Image not found: ${image.path}`, offset, field: offset === undefined ? type.fields.find((field) => field.kind === "image")?.path : undefined });
+		} else if (image.checkAlt && !image.alt.trim()) {
+			checks.push({ message: `Image without alt text: ${path.posix.basename(image.path)}`, offset });
+		}
+	}
+
+	return checks;
+}
+
+/** Links to pages of the site, by root-relative URL. */
+export function internalLinks(body: string): { url: string; offset: number }[] {
+	const text = withoutCode(body);
+
+	return [...text.matchAll(/(!?)\[(?:[^[\]\\]|\\.|!?\[[^\]]*\](?:\([^)]*\))?)*\]\(\s*<?(\/(?!\/)[^\s)>]*)/g)]
+		.filter((match) => match[1] !== "!")
+		.map((match) => ({ url: match[2].replace(/[?#].*$/, "") || "/", offset: match.index }));
+}
+
+/** Links can also go to feeds, files, and the lists Hugo builds, such as a tag. */
+function isOtherFile(url: string, root: string, config: SiteConfig, pages: SitePage[]): boolean {
+	const relative = config.basePath !== "/" && url.startsWith(config.basePath) ? url.slice(config.basePath.length - 1) : url;
+	const [first, term] = relative.split("/").filter(Boolean);
+
+	if (!first || /\.\w{1,8}$/.test(relative)) return true;
+
+	if ([...config.staticDirs, ...config.assetDirs].some((dir) => fs.existsSync(path.join(path.resolve(root, dir), relative)))) return true;
+
+	if (config.taxonomies.some((name) => name.toLowerCase() === first.toLowerCase())) {
+		return !term || pages.some((page) => Object.values(page.terms).flat().some((name) => slugify(name) === slugify(decodeURIComponent(term))));
+	}
+
+	// A section has a page of its own even without a file for it. Pagers and aliases can't be told from mistakes
+	return !term && pages.some((page) => page.type === first)
+		|| pages.some((page) => toList(getField(page.data, ["aliases"])).some((alias) => sameUrl(alias.startsWith("/") ? alias : `/${alias}`, relative)));
+}
+
+/** Replaces links to 1 URL, leaving code alone. Returns undefined when there are none. */
+export function replaceLinks(body: string, from: string, to: string): string | undefined {
+	const links = internalLinks(body).filter((link) => sameUrl(link.url, from));
+
+	if (links.length === 0) return undefined;
+
+	let result = body;
+
+	for (const link of links.reverse()) {
+		const at = result.indexOf(`(${link.url}`, link.offset) === -1 ? result.indexOf(link.url, link.offset) : result.indexOf(`(${link.url}`, link.offset) + 1;
+
+		result = result.slice(0, at) + to + result.slice(at + link.url.length);
+	}
+
+	return result;
+}
+
+/** The moment for a day and time picked in the calendar. */
+export function pickedDate(day: Day, time: string, zone = localZone()): Date {
+	return dateIn(day, time, zone);
+}

@@ -1,0 +1,157 @@
+import * as assert from "assert";
+import * as fs from "fs";
+import { readFrontMatter } from "../src/frontMatter";
+import { buildSchedules, checkPage, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, publishedPath, publishText, replaceLinks, slugify } from "../src/publish";
+import { detectTypes } from "../src/types";
+import { makeConfig, makePage, post, tempDir, write } from "./helpers";
+
+const CHICAGO = "America/Chicago";
+
+describe("paths", () => {
+	it("makes names from titles", () => {
+		assert.strictEqual(slugify("I'm Still with Apple in 2026... and That's OK"), "im-still-with-apple-in-2026-and-thats-ok");
+		assert.strictEqual(slugify("Café / Bar_1"), "cafe-bar-1");
+		assert.strictEqual(slugify("日本語"), "日本語");
+		assert.strictEqual(slugify("???"), "untitled");
+	});
+
+	it("moves pages out of a drafts folder and renames dated ones", () => {
+		const root = tempDir();
+
+		write(root, { "content/drafts/x.md": "" });
+
+		const pages = [post("content/posts/2026/08-14-a.md", "A", "2026-08-14"), post("content/notes/b.md", "B", "2026-08-14")];
+		const types = detectTypes(root, makeConfig(root), pages);
+		const [posts, notes] = ["posts", "notes"].map((section) => types.find((type) => type.section === section)!);
+		const to = (source: string, type = posts, old?: string) => publishedPath(source, type, types, "My Title", "2027-01-04", old);
+
+		assert.strictEqual(to("content/drafts/20261221-160444.md"), "content/posts/2027/01-04-my-title.md");
+		assert.strictEqual(to("content/drafts/20261221-160444/index.md"), "content/posts/2027/01-04-my-title/index.md");
+		assert.strictEqual(to("content/drafts/x.de.md"), "content/posts/2027/01-04-my-title.de.md");
+		assert.strictEqual(to("content/drafts/x/index.de.md"), "content/posts/2027/01-04-my-title/index.de.md");
+		assert.strictEqual(to("content/posts/2026/08-14-kept-name.md", posts, "2026-08-14"), "content/posts/2027/01-04-kept-name.md");
+		assert.strictEqual(to("content/posts/2026/08-14-kept-name.md"), "content/posts/2027/01-04-kept-name.md");
+		assert.strictEqual(to("content/notes/b.md", notes), "content/notes/b.md");
+		assert.strictEqual(newPath(posts, "new", "2027-01-04"), "content/posts/2027/01-04-new.md");
+		fs.rmSync(root, { recursive: true });
+	});
+});
+
+describe("posting days", () => {
+	const on = (...days: string[]) => days.map((day, i) => post(`content/posts/${i}.md`, `T${i}`, `${day}T08:00:00-06:00`));
+	const regular = on("2027-01-04", "2027-01-01", "2026-12-30", "2026-12-28", "2026-12-25", "2026-12-23", "2026-12-21", "2026-12-18", "2026-12-16");
+
+	it("suggests the next free one", () => {
+		const rhythm = findRhythm(regular, CHICAGO);
+
+		assert.deepStrictEqual(rhythm, { days: [1, 3, 5], time: "08:00" });
+		assert.strictEqual(nextFreeDay(rhythm!, new Set(plannedDays(regular, CHICAGO).keys()), "2026-12-30"), "2027-01-06");
+	});
+
+	it("finds nothing without a clear pattern", () => {
+		assert.strictEqual(findRhythm(on("2026-12-01", "2026-11-05", "2026-10-10", "2026-09-06", "2026-08-03", "2026-07-07", "2026-06-12", "2026-05-20"), CHICAGO), undefined);
+		assert.strictEqual(findRhythm(regular.slice(0, 5), CHICAGO), undefined);
+	});
+});
+
+describe("scheduled builds", () => {
+	it("finds the next run", () => {
+		const next = (cron: string, after: string) => nextRun(cron, new Date(after))?.toISOString().slice(0, 16);
+
+		assert.strictEqual(next("0 14 * * *", "2027-01-04T14:00:00Z"), "2027-01-04T14:00");
+		assert.strictEqual(next("0 14 * * *", "2027-01-04T14:01:00Z"), "2027-01-05T14:00");
+		assert.strictEqual(next("*/15 * * * *", "2027-01-04T14:01:00Z"), "2027-01-04T14:15");
+		assert.strictEqual(next("30 6 * * MON,fri", "2027-01-05T00:00:00Z"), "2027-01-08T06:30");
+		assert.strictEqual(next("0 0 1 */2 *", "2027-01-05T00:00:00Z"), "2027-03-01T00:00");
+		assert.strictEqual(next("nonsense", "2027-01-05T00:00:00Z"), undefined);
+	});
+
+	it("uses only workflows that put the site online", () => {
+		const root = tempDir();
+
+		write(root, {
+			".github/workflows/deploy.yml": "on:\n  schedule:\n    - cron: \"0 14 * * *\"\njobs:\n  a:\n    steps:\n      - name: Build Hugo site\n      - run: npx wrangler deploy\n",
+			".github/workflows/tags.yml": "on:\n  schedule:\n    - cron: \"0 0 * * 6\"\njobs:\n  a:\n    steps:\n      - run: npx hugo-extract-tags\n",
+			".github/workflows/off.yml": "# - cron: \"5 5 * * *\"\nrun: hugo && deploy\n",
+		});
+
+		assert.deepStrictEqual(buildSchedules(root), ["0 14 * * *"]);
+		assert.strictEqual(nextBuild(buildSchedules(root), new Date("2027-01-04T14:00:00Z"))?.getUTCHours(), 14);
+		assert.strictEqual(nextBuild([], new Date()), undefined);
+		fs.rmSync(root, { recursive: true });
+	});
+});
+
+describe("text of a published page", () => {
+	const config = makeConfig();
+	const type = (lines: string[], date = "2026-08-14T08:00:00-05:00") => detectTypes("/nowhere", config, [post("content/posts/a.md", "A", date, lines)]).find((item) => item.isMain)!;
+	const publish = (lines: string[], like: ReturnType<typeof type>) => {
+		const text = ["---", ...lines, "---", "Body"].join("\n");
+
+		return readFrontMatter(publishText(text, readFrontMatter(text)!.data, like, config, new Date("2027-01-04T14:00:00Z")))!.data;
+	};
+
+	it("turns off the draft flag the way the site does", () => {
+		assert.strictEqual(publish(["title: A", "draft: true"], type(["draft: false"])).draft, false);
+		assert.ok(!("draft" in publish(["title: A", "draft: true"], type([]))));
+	});
+
+	it("sets the date in the format of the site, and the publish date when there is one", () => {
+		assert.strictEqual(publish(["title: A"], type([], "2026-08-14T08:00:00Z")).date, "2027-01-04T14:00:00Z");
+		assert.strictEqual(publish(["title: A", "publishDate: 2020-01-01"], type([], "2026-08-14T08:00:00Z")).publishDate, "2027-01-04T14:00:00Z");
+	});
+
+	it("can be reversed", () => {
+		assert.strictEqual(draftText("---\ntitle: A\ndate: 2026-01-01\ndraft: false\n---\n", type([]), true), "---\ntitle: A\ndraft: true\n---\n");
+	});
+});
+
+describe("checkPage", () => {
+	const pages = [
+		post("content/posts/live.md", "Live", "2026-01-01", ["description: D", "tags: [A]"]),
+		post("content/posts/later.md", "Later", "2027-01-06T08:00:00Z", ["description: D", "tags: [A]"]),
+		makePage("content/drafts/d.md", "---\ntitle: Draft\ndraft: true\n---\n"),
+	];
+	const config = makeConfig();
+	const type = detectTypes("/nowhere", config, pages).find((item) => item.isMain)!;
+	const check = (body: string, data = "title: T\ndescription: D\ntags: [A]", date = "2027-01-04T14:00:00Z") => {
+		const page = makePage("content/posts/new.md", `---\n${data}\n---\n${body}`);
+
+		return checkPage({ file: page.file, data: page.data, body, bodyStart: 0, type, pages, root: "/nowhere", config, date: new Date(date) });
+	};
+	const messages = (...args: Parameters<typeof check>) => check(...args).map((item) => item.message);
+
+	it("is happy with a finished page", () => {
+		assert.deepStrictEqual(messages("[a](/live/) [b](https://example.org) [c](/feed.xml) [d](/tags/a/) [e](/posts/) [f](#x)"), []);
+	});
+
+	it("stops only for a missing title", () => {
+		const checks = check("", "title: \"\"");
+
+		assert.deepStrictEqual(checks.filter((item) => item.blocks).map((item) => item.message), ["Add a title before publishing."]);
+		assert.deepStrictEqual(checks.filter((item) => !item.blocks).map((item) => item.field), [["description"], ["tags"]]);
+	});
+
+	it("finds links that won't work when the page goes live", () => {
+		assert.deepStrictEqual(messages("[a](/nope/)\n[b](/later/)\n[c](/d/)"), [
+			"No page found at /nope/",
+			"Links to a page that isn't live until 06 Jan: Later",
+			"Links to a draft: Draft",
+		]);
+		assert.deepStrictEqual(messages("[b](/later/)", undefined, "2027-01-08T14:00:00Z"), []);
+	});
+
+	it("finds missing images and alt text, but not in code", () => {
+		assert.deepStrictEqual(messages("![](https://example.org/a.png)\n![x](/no.png)\n```md\n![](/code.png) [a](/code/)\n```\n`![](/b.png)`"), [
+			"Image without alt text: a.png",
+			"Image not found: /no.png",
+		]);
+	});
+});
+
+describe("replaceLinks", () => {
+	it("changes only links to that page", () => {
+		assert.strictEqual(replaceLinks("[a](/old/) [/old/](/old#x) [b](/older/) `[c](/old/)` ![i](/old/)", "/old/", "/new/"), "[a](/new/) [/old/](/new/#x) [b](/older/) `[c](/old/)` ![i](/old/)");
+		assert.strictEqual(replaceLinks("[b](/older/)", "/old/", "/new/"), undefined);
+	});
+});

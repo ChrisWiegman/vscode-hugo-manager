@@ -1,0 +1,309 @@
+import * as path from "path";
+import * as vscode from "vscode";
+import { buildSchedules } from "./publish";
+import { SearchIndex } from "./search";
+import { findRemote, Remote, unsentFiles } from "./send";
+import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
+import { ContentType, detectTypes, typeOfSource } from "./types";
+
+const CONTENT = "**/*.{md,markdown,html,adoc,org,rst}";
+const RELOAD_DELAY_MS = 250;
+const STALE_MS = 10 * 60_000;
+
+export function hugoPath(): string {
+	return vscode.workspace.getConfiguration("hugoManager").get<string>("hugoPath") || "hugo";
+}
+
+/** What is known about 1 site. Hugo is asked again after a file changes. */
+export class SiteStore implements vscode.Disposable {
+	config?: SiteConfig;
+	pages: SitePage[] = [];
+	types: ContentType[] = [];
+	index = new SearchIndex([], "", "");
+	schedules: string[] = [];
+	remote?: Remote;
+	unsent = new Set<string>();
+	error?: HugoError;
+
+	private readonly changed = new vscode.EventEmitter<void>();
+	readonly onDidChange = this.changed.event;
+	private readonly cache = new Map<string, CachedFile>();
+	private readonly disposables: vscode.Disposable[] = [this.changed];
+	private configStale = true;
+	private loading?: Promise<void>;
+	private again = false;
+	private timer?: NodeJS.Timeout;
+	private gitTimer?: NodeJS.Timeout;
+	private loadedAt = 0;
+	private watchesGit = false;
+
+	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel) {
+		this.watch(CONTENT, () => this.schedule());
+		this.watch("{hugo,config}.{toml,yaml,yml,json}", () => this.schedule(true));
+		this.watch("{config,archetypes,.github}/**", () => this.schedule(true));
+		this.disposables.push(vscode.window.onDidChangeWindowState((state) => {
+			// Scheduled pages go live by themselves
+			if (state.focused && this.loadedAt && Date.now() - this.loadedAt > STALE_MS) this.schedule();
+		}));
+	}
+
+	dispose(): void {
+		clearTimeout(this.timer);
+		clearTimeout(this.gitTimer);
+		vscode.Disposable.from(...this.disposables).dispose();
+	}
+
+	/** Waits until the site has been read at least once. */
+	async ready(): Promise<this> {
+		if (!this.config) await this.refresh();
+
+		await this.loading;
+
+		return this;
+	}
+
+	/** Reads the site again and waits for it. */
+	refresh(withConfig = false): Promise<void> {
+		this.configStale ||= withConfig;
+		clearTimeout(this.timer);
+
+		if (this.loading) {
+			// The running load may have missed the latest change
+			this.again = true;
+		} else {
+			this.loading = this.load().finally(() => {
+				this.loading = undefined;
+			});
+		}
+
+		return this.loading;
+	}
+
+	pageFor(file: string): SitePage | undefined {
+		return this.pages.find((page) => page.file === file);
+	}
+
+	sourceOf(file: string): string {
+		return path.relative(this.root, file).split(path.sep).join("/");
+	}
+
+	typeFor(file: string): ContentType | undefined {
+		return this.config && this.types.length > 0 ? typeOfSource(this.sourceOf(file), this.types, this.config) : undefined;
+	}
+
+	get mainType(): ContentType | undefined {
+		return this.types.find((type) => type.isMain);
+	}
+
+	isContent(file: string): boolean {
+		return isInside(path.join(this.root, this.config?.contentDir ?? "content"), file) && /\.(?:md|markdown)$/i.test(file);
+	}
+
+	private watch(pattern: string, onChange: () => void, base = this.root): void {
+		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(base), pattern));
+		const ignored = [path.join(this.root, "node_modules"), path.join(this.root, "public"), path.join(this.root, "themes")];
+		const handle = (uri: vscode.Uri): void => {
+			if (!ignored.some((dir) => isInside(dir, uri.fsPath))) onChange();
+		};
+
+		this.disposables.push(watcher, watcher.onDidCreate(handle), watcher.onDidChange(handle), watcher.onDidDelete(handle));
+	}
+
+	private schedule(withConfig = false): void {
+		this.configStale ||= withConfig;
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => void this.refresh(), RELOAD_DELAY_MS);
+	}
+
+	private async load(): Promise<void> {
+		do {
+			this.again = false;
+			await this.loadOnce();
+		} while (this.again);
+	}
+
+	private async loadOnce(): Promise<void> {
+		const hugo = hugoPath();
+		const withConfig = this.configStale || !this.config;
+
+		this.configStale = false;
+
+		try {
+			const [config, list] = await Promise.all([
+				withConfig ? runHugo(hugo, ["config", "--format", "json"], this.root).then((json) => parseConfig(json, this.root)) : this.config!,
+				runHugo(hugo, ["list", "all", "--noBuildLock"], this.root),
+			]);
+			const pages = await readPages(this.root, config, parseList(list), this.cache);
+
+			this.config = config;
+			this.pages = pages;
+			this.types = detectTypes(this.root, config, pages);
+			this.index = new SearchIndex(pages, this.mainType?.section ?? "", config.baseUrl);
+			this.error = undefined;
+			this.loadedAt = Date.now();
+
+			if (withConfig) {
+				this.schedules = buildSchedules(this.root);
+				this.remote = await findRemote(this.root);
+				this.watchGit();
+			}
+
+			await this.readUnsent();
+		} catch (err) {
+			// The last list stays, as Hugo also fails while front matter is half written
+			this.configStale ||= withConfig;
+			this.error = err instanceof HugoError ? err : new HugoError(err instanceof Error ? err.message : String(err), false);
+			this.log.error(this.error.message);
+		}
+
+		this.changed.fire();
+	}
+
+	private async readUnsent(): Promise<void> {
+		if (!this.remote || !this.config) {
+			this.unsent = new Set();
+
+			return;
+		}
+
+		try {
+			this.unsent = await unsentFiles(this.remote, path.join(this.root, this.config.contentDir));
+		} catch (err) {
+			this.log.warn(`Could not compare with the remote: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	/** Notices commits and pushes made in other ways. */
+	private watchGit(): void {
+		if (this.watchesGit || !this.remote) return;
+
+		this.watchesGit = true;
+		this.watch(".git/{HEAD,index,packed-refs,refs/remotes/**}", () => {
+			clearTimeout(this.gitTimer);
+			this.gitTimer = setTimeout(() => {
+				void this.readUnsent().then(() => this.changed.fire());
+			}, RELOAD_DELAY_MS);
+		}, this.remote.top);
+	}
+}
+
+/** Finds the sites in the workspace and keeps track of the 1 being worked on. */
+export class SiteManager implements vscode.Disposable {
+	private readonly stores = new Map<string, SiteStore>();
+	private readonly changed = new vscode.EventEmitter<SiteStore>();
+	/** Fires when the current site changes or is read again. */
+	readonly onDidChange = this.changed.event;
+	private readonly disposables: vscode.Disposable[] = [this.changed];
+	private active?: SiteStore;
+
+	constructor(private readonly log: vscode.LogOutputChannel) {
+		this.disposables.push(
+			vscode.window.onDidChangeActiveTextEditor((editor) => editor && this.follow(editor.document.uri)),
+			vscode.window.tabGroups.onDidChangeTabs(() => {
+				const uri = activeFile();
+
+				if (uri) this.follow(uri);
+			}),
+			vscode.workspace.onDidChangeWorkspaceFolders(() => void this.find()),
+			vscode.workspace.onDidChangeConfiguration((event) => {
+				if (event.affectsConfiguration("hugoManager.hugoPath")) void this.active?.refresh(true);
+			}),
+		);
+	}
+
+	get current(): SiteStore | undefined {
+		return this.active;
+	}
+
+	dispose(): void {
+		vscode.Disposable.from(...this.disposables, ...this.stores.values()).dispose();
+	}
+
+	async find(): Promise<void> {
+		const open = activeFile();
+
+		if (open && this.storeFor(open)) this.follow(open);
+
+		if (!this.active) {
+			const root = await firstSite();
+
+			if (root) this.activate(this.store(root));
+		}
+
+		await vscode.commands.executeCommand("setContext", "hugoManager.hasSite", this.active !== undefined);
+	}
+
+	/** The site a file belongs to. */
+	storeFor(uri: vscode.Uri): SiteStore | undefined {
+		if (uri.scheme !== "file") return undefined;
+
+		const folder = vscode.workspace.getWorkspaceFolder(uri);
+		const root = folder && findSiteRoot(uri.fsPath, folder.uri.fsPath);
+
+		return root ? this.store(root) : undefined;
+	}
+
+	/** The site of a file, when the file is content of that site. */
+	contentStore(uri: vscode.Uri | undefined): SiteStore | undefined {
+		const store = uri && this.storeFor(uri);
+
+		return store?.isContent(uri!.fsPath) ? store : undefined;
+	}
+
+	private follow(uri: vscode.Uri): void {
+		const store = this.storeFor(uri);
+
+		if (store) this.activate(store);
+	}
+
+	private activate(store: SiteStore): void {
+		if (store === this.active) return;
+
+		this.active = store;
+		void vscode.commands.executeCommand("setContext", "hugoManager.hasSite", true);
+		this.changed.fire(store);
+		void store.ready();
+	}
+
+	private store(root: string): SiteStore {
+		let store = this.stores.get(root);
+
+		if (!store) {
+			store = new SiteStore(root, this.log);
+			this.stores.set(root, store);
+
+			const added = store;
+
+			this.disposables.push(store.onDidChange(() => {
+				if (added === this.active) this.changed.fire(added);
+			}));
+		}
+
+		return store;
+	}
+}
+
+/** The file in the active tab, also when a custom editor such as the Markdown Editor shows it. */
+export function activeFile(): vscode.Uri | undefined {
+	const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+
+	return input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom ? input.uri : undefined;
+}
+
+async function firstSite(): Promise<string | undefined> {
+	const folders = vscode.workspace.workspaceFolders ?? [];
+
+	for (const folder of folders) {
+		if (folder.uri.scheme === "file" && isSiteRoot(folder.uri.fsPath)) return folder.uri.fsPath;
+	}
+
+	// Only names that belong to Hugo, as many other tools also use a config.toml
+	const found = await vscode.workspace.findFiles("**/hugo.{toml,yaml,yml,json}", "**/{node_modules,themes,exampleSite,public}/**", 20);
+	const file = found.filter((uri) => uri.scheme === "file").map((uri) => uri.fsPath).sort((a, b) => a.length - b.length)[0];
+
+	if (!file) return undefined;
+
+	const dir = path.dirname(file);
+
+	return dir.endsWith(path.join("config", "_default")) ? path.dirname(path.dirname(dir)) : dir;
+}
