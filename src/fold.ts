@@ -8,6 +8,7 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 	/** Pages that were folded once since they were opened. */
 	private readonly done = new Set<string>();
 	private readonly folded = new Set<string>();
+	private opening?: vscode.TextEditor;
 	private readonly disposables: vscode.Disposable[] = [this.dimmed];
 
 	constructor(private readonly sites: SiteManager) {
@@ -47,12 +48,25 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 
 		if (this.done.has(key) || !vscode.workspace.getConfiguration("hugoManager").get("frontMatter.fold", true)) return;
 
-		this.done.add(key);
-
 		// The error is easier to fix when it can be seen
-		if (matter.error || matter.endLine === 0) return;
+		if (matter.error || matter.endLine === 0) {
+			this.done.add(key);
+
+			return;
+		}
+
+		if (this.opening === editor) return;
+
+		this.opening = editor;
 
 		await this.fold(editor);
+
+		if (this.opening === editor) this.opening = undefined;
+
+		// VS Code can replace the editor while it folds. The new one still has to be folded, so the page isn't done.
+		if (vscode.window.activeTextEditor !== editor) return;
+
+		this.done.add(key);
 
 		// A new editor starts on the first line, where typing would break the front matter
 		if (editor.selection.isEmpty && editor.selection.active.isEqual(new vscode.Position(0, 0))) this.moveToBody(editor);
@@ -124,22 +138,21 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 
 	/** Folds again until it worked. VS Code does nothing when its folding ranges change at the same moment. */
 	private async fold(editor: vscode.TextEditor): Promise<void> {
-		const { version } = editor.document;
 		const { selection } = editor;
 
-		for (let attempt = 0; attempt < 10; attempt++) {
+		// Typing moves the cursor. Someone who started to write or left the page shouldn't have it folded under them
+		const untouched = (): boolean => vscode.window.activeTextEditor === editor && editor.selection.isEqual(selection);
+
+		for (let attempt = 0; attempt < 10 && untouched(); attempt++) {
 			await vscode.commands.executeCommand("editor.fold", { selectionLines: [0], levels: 1 });
 
 			// The visible ranges follow a moment later
-			for (let wait = 0; wait < 10; wait++) {
+			for (let wait = 0; wait < 10 && untouched(); wait++) {
 				if (editor.visibleRanges[0]?.start.line !== 0 || editor.visibleRanges[0].end.line === 0) {
 					this.folded.add(editor.document.uri.toString());
 
 					return;
 				}
-
-				// Someone who started to write or left the page shouldn't have it folded under them
-				if (vscode.window.activeTextEditor !== editor || editor.document.version !== version || !editor.selection.isEqual(selection)) return;
 
 				await new Promise((resolve) => setTimeout(resolve, 30));
 			}

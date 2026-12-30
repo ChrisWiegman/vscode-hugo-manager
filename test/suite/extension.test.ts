@@ -54,7 +54,7 @@ suite("Extension", () => {
 
 		await vscode.window.showTextDocument(vscode.Uri.file(page.file));
 		await until(() => active().visibleRanges[0].end.line === 0, "fold");
-		assert.ok(active().selection.active.line > 5);
+		await until(() => active().selection.active.line > 5, "cursor in the text");
 		await run("toggleFrontMatter");
 		await until(() => active().visibleRanges[0].end.line > 0, "unfold");
 	});
@@ -77,6 +77,24 @@ suite("Extension", () => {
 			await until(() => active().selection.active.line > 5, "cursor in the text");
 		} finally {
 			vscode.Disposable.from(...providers).dispose();
+		}
+	});
+
+	test("folds front matter after leaving the page and coming back", async () => {
+		const page = api.sites.current!.pages.find((item) => item.title === "Post 3")!;
+		const slow = vscode.languages.registerFoldingRangeProvider("markdown", {
+			provideFoldingRanges: () => new Promise((resolve) => setTimeout(() => resolve([]), 500)),
+		});
+
+		try {
+			// The first editor is gone before VS Code knows what to fold
+			await vscode.window.showTextDocument(vscode.Uri.file(page.file));
+			await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "README.md")));
+			await vscode.window.showTextDocument(vscode.Uri.file(page.file));
+			await until(() => active().visibleRanges[0].end.line === 0, "fold");
+			await until(() => active().selection.active.line > 5, "cursor in the text");
+		} finally {
+			slow.dispose();
 		}
 	});
 
