@@ -2,31 +2,31 @@
 
 **Hugo Manager turns VS Code into a CMS for Hugo sites.** Pick a content type, write without front matter in the way, fill in the details beside the editor, see the real page as you type and publish with a button.
 
-**The roadmap is built and nothing is released yet.** [What to build next](#what-to-build-next) says what's left. The rest records the design and the original acceptance tests.
+**The roadmap is built, but Hugo Manager isn't released yet.** [What to build next](#what-to-build-next) says what's left. The rest records the design and the original acceptance tests.
 
 ## What to build next
 
-**Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. Nothing has been released: Hugo Manager is still at 0.0.0, with 33 changelog entries waiting. In order:
+**Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. The other tools are released. Hugo Manager is still at 0.0.0, with 33 changelog entries waiting. In order:
 
 1. **Try what tests can't.** Use the [list below](#to-try-by-hand).
 2. **Publish for 2 weeks on a copy,** as described in [P0](#p0-make-every-publish-safe-and-predictable).
 3. **Test 10 other sites,** as [step 4](#4-drafts-and-publishing) asks before anything is public.
-4. **Release 0.1.0,** along with the waiting changes in the other repositories.
-5. **Then the pack,** the blog's recommendations and the `hugo-vscode` scaffold, which need Hugo Manager on the Marketplace.
+4. **Release 0.1.0** on the Marketplace, after checking that its trusted publishing policy is there.
+5. **Then the pack** in its own repository, the blog's recommendations and the `hugo-vscode` scaffold, which need Hugo Manager on the Marketplace.
 
 ### Where each repository stands
 
-As of 30 Dec, 2026, all of this work is on GitHub:
+As of 30 Dec, 2026, only Hugo Manager is waiting for a release:
 
 | Repository | State |
 |---|---|
 | vscode-hugo-manager | On GitHub, with its tests passing there. Never released |
-| hugo-tools | 2 fixes to release: file names match Hugo's, and drafts are never overwritten |
-| vscode-hugo-linker | 3 changes to release: finds a site's own tools, lists posts first and uses Hugo Manager's pages |
-| vscode-hugo-image-importer | 1 change to release: finds a site in a subfolder |
-| vscode-markdown-word-count | 2 changes to release: skips shortcodes and reads TOML |
+| hugo-tools | Released as 0.6.2: file names match Hugo's, and drafts are never overwritten |
+| vscode-hugo-linker | Released as 0.2.0: finds a site's own tools, lists posts first and uses Hugo Manager's pages |
+| vscode-hugo-image-importer | Released as 0.3.0: finds a site in a subfolder |
+| vscode-markdown-word-count | Released as 0.8.0: skips shortcodes and reads TOML |
 | kana-hugo-theme | Released as 4.1.0 |
-| chriswiegman.com | Live. It gets the CLI fixes with the next hugo-tools release |
+| chriswiegman.com | Live, with hugo-tools 0.6.2 |
 
 ### To try by hand
 
@@ -609,13 +609,13 @@ The thumbnail grid, search, filters and inserting. Until then, image fields take
 
 ### 7. The pack
 
-Publish the extension pack.
+Publish the [extension pack](#the-extension-pack) from its own repository.
 
 Multilingual support and Codespaces or SSH preview remain follow-up work.
 
 ### The road to 1.0
 
-**0.1.0 is the start of testing, not the finish.** Like the other Hugo extensions, this stays on 0.x for months of real use. The preview and image browsing are already built, so 0.1.0 has them. The pack follows in a later 0.x release.
+**0.1.0 is the start of testing, not the finish.** Like the other Hugo extensions, this stays on 0.x for months of real use. The preview and image browsing are already built, so 0.1.0 has them. The pack follows as its own extension.
 
 **It's ready for 1.0 when:**
 
@@ -627,10 +627,12 @@ Multilingual support and Codespaces or SSH preview remain follow-up work.
 
 A pack is only a Marketplace listing that installs other extensions, so each stays useful by itself. **It waits until Hugo Manager is on the Marketplace.**
 
+**It gets its own repository,** `vscode-hugo-pack`, with a `package.json`, a README, an icon and the release workflow. It has its own version and changelog, and that workflow publishes 1 extension per repository. Making Hugo Manager the pack would force the others on everyone who installs it.
+
 | Extension | Responsibility | Done | What's left |
 |---|---|---|---|
 | Hugo Manager | Own the site index, editorial workflow and searchable link picker. Paste images | Shares a versioned, read-only index with change notifications | Release it |
-| Hugo Linker | Suggest pages while typing a link | Uses Manager's index, finds a site's own tools, ignores what builds write and lists posts first | Release it |
+| Hugo Linker | Suggest pages while typing a link | Uses Manager's index, finds a site's own tools, ignores what builds write and lists posts first | |
 | Hugo Image Importer | Import dropped images. Manager leaves drops to it when both are installed | Same names and folders as Manager. Finds a site in a subfolder | Nested front matter fields, keeping the fold and a size warning. An import command others can call |
 | Markdown Word Count | Count prose and fields | Reads TOML front matter and skips shortcodes | Share its counts with Details, which counts for itself today |
 | Code Spell Checker | Optional spelling help the blog already recommends | | Respect existing dictionaries and allow it to be disabled |
