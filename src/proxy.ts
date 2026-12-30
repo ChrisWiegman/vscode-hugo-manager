@@ -1,9 +1,6 @@
 import * as http from "http";
 import * as net from "net";
 
-// Links to other pages open in the browser, as the preview is only about the page being edited
-const SCRIPT = "<script>addEventListener(\"click\",function(e){var a=e.target.closest&&e.target.closest(\"a[href]\");if(!a||e.defaultPrevented)return;var u=new URL(a.href,location.href);if((a.getAttribute(\"href\")||\"\").charAt(0)===\"#\"||(u.hash&&u.origin===location.origin&&u.pathname===location.pathname))return;e.preventDefault();parent.postMessage({hugoManagerLink:u.href},\"*\")});</script>";
-
 export interface Proxy {
 	port: number;
 	close(): void;
@@ -25,9 +22,9 @@ export function freePort(): Promise<number> {
 
 /**
  * Passes requests on to the Hugo server. It lets a page show inside VS Code when the site sends headers
- * that forbid it, and notices clicks on links.
+ * that forbid it, and adds a script to every page.
  */
-export async function startProxy(target: () => number): Promise<Proxy> {
+export async function startProxy(target: () => number, script: string): Promise<Proxy> {
 	const sockets = new Set<net.Socket>();
 	const server = http.createServer((request, response) => {
 		const headers = { ...request.headers };
@@ -54,7 +51,7 @@ export async function startProxy(target: () => number): Promise<Proxy> {
 			delete passed["content-length"];
 			response.writeHead(answer.statusCode ?? 502, passed);
 			answer.on("data", (chunk) => response.write(chunk));
-			answer.on("end", () => response.end(SCRIPT));
+			answer.on("end", () => response.end(`<script>${script}</script>`));
 		});
 
 		upstream.on("error", () => {

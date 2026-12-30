@@ -21,7 +21,7 @@ describe("startProxy", () => {
 		});
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		({ port } = server.address() as AddressInfo);
-		proxy = await startProxy(() => port);
+		proxy = await startProxy(() => port, "ours()");
 	});
 
 	afterEach(() => {
@@ -29,13 +29,13 @@ describe("startProxy", () => {
 		server.close();
 	});
 
-	it("lets any page be shown in VS Code and adds the script for links", async () => {
+	it("lets any page be shown in VS Code and adds our script", async () => {
 		const answer = await fetch(`http://127.0.0.1:${proxy.port}/`);
 		const text = await answer.text();
 
 		assert.strictEqual(answer.headers.get("x-frame-options"), null);
 		assert.strictEqual(answer.headers.get("content-security-policy"), null);
-		assert.ok(text.startsWith("<p>Café</p><script>"));
+		assert.ok(text.startsWith("<p>Café</p><script>ours()</script>"));
 	});
 
 	it("leaves other files and errors as they are", async () => {

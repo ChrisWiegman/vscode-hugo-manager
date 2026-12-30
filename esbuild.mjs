@@ -20,7 +20,7 @@ const builds = await Promise.all([
   }),
   context({
     ...shared,
-    entryPoints: ["details", "images", "preview"].map((name) => `src/webview/${name}.ts`),
+    entryPoints: ["details", "frame", "images", "preview"].map((name) => `src/webview/${name}.ts`),
     outdir: "dist/webview",
     platform: "browser",
     format: "iife",

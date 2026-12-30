@@ -15,9 +15,32 @@ body {
 	flex-direction: column;
 }
 
-iframe {
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.bar select {
+	width: auto;
+}
+
+.stage {
 	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.stage.sized {
+	background: var(--vscode-editorWidget-background);
+}
+
+iframe {
+	display: block;
 	width: 100%;
+	transform-origin: 0 0;
 	border: 0;
 	background: #fff;
 }

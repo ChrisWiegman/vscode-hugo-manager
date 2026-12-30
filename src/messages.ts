@@ -1,3 +1,5 @@
+import type { Block } from "./blocks";
+
 export type FieldKind = "text" | "longText" | "number" | "boolean" | "date" | "list" | "taxonomy" | "image" | "readonly";
 
 export type FieldInput = string | boolean | string[];
@@ -131,6 +133,13 @@ export type FromImages =
 	| { type: "choose"; path: string; alt: string }
 	| { type: "openPage"; source: string };
 
-export type ToPreview = { type: "show"; url?: string; message?: string; error?: string; button?: Button };
+export type ToPreview =
+	| { type: "show"; url?: string; message?: string; error?: string; button?: Button }
+	| { type: "scroll"; blocks: Block[] };
 
-export type FromPreview = { type: "ready" } | { type: "link"; url: string } | { type: "button"; id: string };
+export type FromPreview = { type: "ready" } | { type: "link"; url: string } | { type: "button"; id: string } | { type: "source"; blocks: Block[] };
+
+/** Between the preview and the script that runs inside the site. */
+export type ToFrame = { hugoManager: "scroll"; blocks: Block[] } | { hugoManager: "theme"; theme: string };
+
+export type FromFrame = { hugoManager: "ready"; hasThemes: boolean } | { hugoManager: "link"; url: string } | { hugoManager: "source"; blocks: Block[] };

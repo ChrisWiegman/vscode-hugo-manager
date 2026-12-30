@@ -33,6 +33,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Writing mode is VS Code's Zen Mode** with the front matter folded. An open preview stays beside the text, and everything is back in place when you leave. The `zenMode` settings change what it hides.
 - **The Details panel counts for you:** the characters in the title and description, how much you wrote since you opened the page and how long it takes to read.
 - **The preview is your real site,** with drafts and scheduled pages. It updates while you type, before you save. On site pages it replaces VS Code's Markdown preview.
+- **The preview follows you.** It scrolls along with the editor, and double-clicking a paragraph takes you to it in the text. It can show the page as a phone, tablet or desktop does, and in light or dark if the site has both.
 - **Live addresses are protected.** If an edit would change the URL of a published page, the extension keeps the old one or redirects it.
 
 ## Publishing
@@ -75,7 +76,6 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 
 - VS Code can't hide lines completely, so 1 dimmed line of front matter stays visible.
 - JSON front matter can only be edited in the file.
-- The preview doesn't follow the editor's scroll position.
 - Codespaces and SSH aren't supported yet.
 
 If something doesn't work, check the **Hugo Manager** output channel.

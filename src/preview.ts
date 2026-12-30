@@ -1,5 +1,7 @@
 import { ChildProcess, spawn } from "child_process";
+import * as fs from "fs";
 import * as vscode from "vscode";
+import { Block, blocksAt, lineOf } from "./blocks";
 import { dayIn } from "./dates";
 import { getField, readFrontMatter } from "./frontMatter";
 import { FromPreview, ToPreview } from "./messages";
@@ -12,6 +14,7 @@ import { draftFolderOf } from "./types";
 import { errorText, webviewHtml } from "./ui";
 
 const TYPING_DELAY_MS = 250;
+const SCROLL_DELAY_MS = 40;
 const INSTALL_URL = "https://gohugo.io/installation/";
 
 /** A Hugo server for 1 site that also reads the text that isn't saved yet. */
@@ -23,14 +26,14 @@ class PreviewServer {
 	/** Whether unsaved text can be shown. Without it, the preview changes on save. */
 	live = true;
 
-	constructor(readonly store: SiteStore, readonly overlay: Overlay, private readonly onProblem: (message: string | undefined) => void, private readonly log: vscode.LogOutputChannel) {}
+	constructor(readonly store: SiteStore, readonly overlay: Overlay, private readonly script: string, private readonly onProblem: (message: string | undefined) => void, private readonly log: vscode.LogOutputChannel) {}
 
 	get origin(): string {
 		return `http://localhost:${this.proxy?.port ?? 0}`;
 	}
 
 	async start(): Promise<void> {
-		this.proxy = await startProxy(() => this.hugoPort);
+		this.proxy = await startProxy(() => this.hugoPort, await fs.promises.readFile(this.script, "utf8"));
 
 		const attempts = [
 			() => this.run(true),
@@ -153,7 +156,8 @@ export class Preview implements vscode.Disposable {
 	private file?: string;
 	private shown?: { file: string; matter: string; url: string };
 	private timer?: NodeJS.Timeout;
-	private message: ToPreview = { type: "show" };
+	private scrollTimer?: NodeJS.Timeout;
+	private message: Extract<ToPreview, { type: "show" }> = { type: "show" };
 	private readonly disposables: vscode.Disposable[] = [];
 	/** Unsaved pages that are in the overlay now, with their place in it. */
 	private readonly written = new Map<string, string>();
@@ -162,6 +166,9 @@ export class Preview implements vscode.Disposable {
 		this.disposables.push(
 			vscode.window.onDidChangeActiveTextEditor(() => this.follow()),
 			vscode.window.tabGroups.onDidChangeTabs(() => this.follow()),
+			vscode.window.onDidChangeTextEditorVisibleRanges(({ textEditor }) => {
+				if (this.panel && textEditor.document.uri.fsPath === this.file) this.scroll(textEditor);
+			}),
 			vscode.workspace.onDidChangeTextDocument(({ document }) => {
 				if (this.panel && document.uri.fsPath === this.file) this.update();
 			}),
@@ -225,6 +232,8 @@ export class Preview implements vscode.Disposable {
 				const uri = vscode.Uri.parse(message.url);
 
 				if (/^(?:https?|mailto)$/.test(uri.scheme)) void vscode.env.openExternal(uri);
+			} else if (message.type === "source") {
+				void this.showSource(message.blocks);
 			} else if (message.id === "install") {
 				void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
 			} else {
@@ -239,6 +248,7 @@ export class Preview implements vscode.Disposable {
 
 	private stop(): void {
 		clearTimeout(this.timer);
+		clearTimeout(this.scrollTimer);
 		this.server?.dispose();
 		this.server = undefined;
 		this.starting = undefined;
@@ -246,7 +256,7 @@ export class Preview implements vscode.Disposable {
 		this.written.clear();
 	}
 
-	private post(message: Omit<ToPreview, "type">): void {
+	private post(message: Omit<Extract<ToPreview, { type: "show" }>, "type">): void {
 		this.message = { type: "show", ...message };
 		void this.panel?.webview.postMessage(this.message);
 	}
@@ -258,6 +268,36 @@ export class Preview implements vscode.Disposable {
 
 		this.file = active.fsPath;
 		this.update(0);
+	}
+
+	/** Keeps the page at the paragraph that is at the top of the editor. */
+	private scroll(editor: vscode.TextEditor): void {
+		clearTimeout(this.scrollTimer);
+		this.scrollTimer = setTimeout(() => {
+			const text = editor.document.getText();
+			const bodyStart = readFrontMatter(text)?.bodyStart ?? 0;
+			const bodyLine = editor.document.positionAt(bodyStart).line;
+			const top = editor.visibleRanges[0]?.start.line ?? 0;
+
+			void this.panel?.webview.postMessage({ type: "scroll", blocks: top < bodyLine ? [] : blocksAt(text.slice(bodyStart), top - bodyLine) } satisfies ToPreview);
+		}, SCROLL_DELAY_MS);
+	}
+
+	/** Goes to the paragraph that was double-clicked on the page. */
+	private async showSource(blocks: Block[]): Promise<void> {
+		if (!this.file) return;
+
+		const document = await vscode.workspace.openTextDocument(this.file);
+		const text = document.getText();
+		const bodyStart = readFrontMatter(text)?.bodyStart ?? 0;
+		const line = lineOf(text.slice(bodyStart), blocks);
+
+		if (line === undefined) return;
+
+		const position = new vscode.Position(document.positionAt(bodyStart).line + line, 0);
+		const column = vscode.window.visibleTextEditors.find((editor) => editor.document === document)?.viewColumn ?? vscode.ViewColumn.One;
+
+		await vscode.window.showTextDocument(document, { viewColumn: column, selection: new vscode.Range(position, position) });
 	}
 
 	private update(delay = TYPING_DELAY_MS): void {
@@ -313,7 +353,7 @@ export class Preview implements vscode.Disposable {
 	}
 
 	private async startServer(store: SiteStore, overlay: Overlay): Promise<PreviewServer | undefined> {
-		const server = new PreviewServer(store, overlay, (problem) => {
+		const server = new PreviewServer(store, overlay, vscode.Uri.joinPath(this.extensionUri, "dist", "webview", "frame.js").fsPath, (problem) => {
 			if (this.shown) this.post({ url: this.message.url, error: problem });
 		}, this.log);
 
