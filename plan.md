@@ -9,7 +9,7 @@
 **Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. The other tools are released. Hugo Manager is still at 0.0.0, with 33 changelog entries waiting. In order:
 
 1. **Try what tests can't.** Use the [list below](#to-try-by-hand).
-2. **Publish for 2 weeks on a copy,** as described in [P0](#p0-make-every-publish-safe-and-predictable).
+2. **Write 2 weeks of real posts with it.** The risky cases in [P0](#p0-make-every-publish-safe-and-predictable) now run as a test in seconds. What a test can't say is whether it feels right.
 3. ~~Test 10 other sites.~~ Done on 30 Dec, 2026 with 11. [The results](#the-other-sites) are in step 4.
 4. **Release 0.1.0** on the Marketplace, after checking that its trusted publishing policy is there.
 5. **Then the pack** in its own repository, the blog's recommendations and the `hugo-vscode` scaffold, which need Hugo Manager on the Marketplace.
@@ -63,7 +63,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 
 ### P0. Make every publish safe and predictable
 
-**Built, but not proven over 2 weeks.**
+**Built, and proven over 2 simulated weeks.**
 
 **Hugo Manager owns the confirmation and recovery:**
 
@@ -77,7 +77,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 **Hugo Manager and hugo-tools agree on what gets written:**
 
 - **Time zones and days** come from the settings, then `.hugo-tools.json`, then Hugo and the newest posts. The blog sets `America/Chicago`.
-- **File names** are checked against the same examples in both projects.
+- **File names, drafts and dates** are checked against the same examples in both projects.
 - **The blog's rules for posts** come from its `.hugo-tools.json`: a category and a tag are required. Other sites stay permissive.
 
 **The blog owns deployment and notifications:**
@@ -86,12 +86,14 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 - **The publish workflow checks its inputs** and commits only content.
 - **A failed Standard.site sync** leaves a warning on the run, and the site stays live.
 
-**What's left:**
+**How it's proven:**
 
-- The 2 weeks of publishing on a disposable remote.
-- Shared examples for drafts, YAML placeholders and dates. So far only file names are shared.
+- **2 weeks of posts across a new year** run inside VS Code on every test run, with a local remote. They include a simultaneous taxonomy commit, a refused push, someone else pushing first, an unsaved backlink and a move from December to January. Staged and unstaged work elsewhere stays exactly as it was.
+- **Hugo Manager and `hugo-publish` agree.** On a copy of the blog, the same draft gets the same fields, text, file and address from both. A build 1 minute before 08:00 leaves it out, and 1 minute after has it.
+- **Both projects share examples** for file names, drafts, empty placeholders and dates, in `test/fixtures` here and `src/fixtures` in hugo-tools. Change them in both.
+- **It found a bug, now fixed:** **Send** left out text that wasn't saved yet, but said it was sent.
 
-**Pass when** 2 weeks of publishing on a disposable Git remote preserve unrelated edits and staging, even with a simultaneous taxonomy commit, a rejected push, an unsaved backlink and a December-to-January move. Run the same draft through Manager and the CLI in separate copies. Compare fields, body, destination, resulting Hugo URL and inclusion in a production build before and after the scheduled instant.
+**Passed when** 2 weeks of publishing on a disposable Git remote preserve unrelated edits and staging, even with a simultaneous taxonomy commit, a rejected push, an unsaved backlink and a December-to-January move. Run the same draft through Manager and the CLI in separate copies. Compare fields, body, destination, resulting Hugo URL and inclusion in a production build before and after the scheduled instant.
 
 ### P1. Plan the week and catch unfinished work
 
@@ -519,7 +521,7 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 
 ## Original milestones and acceptance tests
 
-These were the original build targets. Use them for regression and release checks. The [current roadmap](#what-to-build-next) supersedes the original sequencing. **Steps 0 to 6 are built.** The 2 weeks of publishing and the 10 other sites in step 4 are still to do, and step 7 waits for a release.
+These were the original build targets. Use them for regression and release checks. The [current roadmap](#what-to-build-next) supersedes the original sequencing. **Steps 0 to 6 are built.** The 10 other sites are tested. 2 weeks of real posts in step 4 are still to do, and step 7 waits for a release.
 
 ### 0. Set up the project
 

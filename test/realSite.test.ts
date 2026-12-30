@@ -2,7 +2,8 @@ import * as assert from "assert";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { dayIn } from "../src/dates";
+import { pickZone, readConventions } from "../src/conventions";
+import { dateIn, dayIn } from "../src/dates";
 import { getField, readFrontMatter, setField } from "../src/frontMatter";
 import { predictPage } from "../src/overlay";
 import { draftText, newPath, publishedPath, publishText, slugify } from "../src/publish";
@@ -173,6 +174,47 @@ class FileHost implements PublishHost {
 
 		assert.strictEqual(page.status, "scheduled");
 		assert.strictEqual(page.url, predicted);
+	});
+
+	it("agrees with hugo-publish, and goes live at the moment it was scheduled for", async function() {
+		const cli = path.join(root, "node_modules/.bin/hugo-publish");
+
+		if (!fs.existsSync(cli) || main.draftMode.kind !== "folder") return this.skip();
+
+		const day = dayIn(new Date(Date.now() + 20 * DAY_MS), "UTC");
+		const zone = pickZone("UTC", readConventions(root)?.timeZone, config.timeZone);
+		const at = dateIn(day, "08:00", zone);
+		const from = `${main.draftMode.folder}/20261230-110000.md`;
+		const draft = "---\ntitle: \"Both: Ways / 'Quoted'\"\ndescription: \"\"\ndraft: true\nimages:\n  -\ncategories:\n  - Technology\ntags:\n  - Testing\n---\n\nText with [a link](/about/).\n";
+		const text = publishText(draft, readFrontMatter(draft)!.data, main, config, at, false, zone);
+		const to = publishedPath(from, main, types, "Both: Ways / 'Quoted'", day);
+
+		fs.writeFileSync(path.join(root, from), draft);
+		execFileSync(cli, [from, "later", day], { cwd: root, stdio: "ignore" });
+		assert.ok(fs.existsSync(path.join(root, to)), `hugo-publish didn't write ${to}`);
+
+		const theirs = fs.readFileSync(path.join(root, to), "utf8");
+		const [a, b] = [text, theirs].map((item) => readFrontMatter(item)!);
+
+		assert.deepStrictEqual(a.data, b.data);
+		assert.strictEqual(text.slice(a.bodyStart).trim(), theirs.slice(b.bodyStart).trim());
+
+		const [mine, other] = await Promise.all([text, theirs].map((item) => predictPage("hugo", root, config, to, item)));
+
+		assert.strictEqual(mine?.url, other?.url);
+
+		const builtAt = async (time: number): Promise<boolean> => {
+			const output = path.join(dir, `public-${time}`);
+
+			await runHugo("hugo", ["--destination", output, "--noBuildLock", "--clock", new Date(time).toISOString()], root);
+
+			return fs.existsSync(path.join(output, decodeURIComponent(mine!.url), "index.html"));
+		};
+
+		assert.strictEqual(await builtAt(at.getTime() - 60_000), false);
+		assert.strictEqual(await builtAt(at.getTime() + 60_000), true);
+		console.log(`      ${to} at ${mine?.url}, live from ${at.toISOString()}`);
+		fs.rmSync(path.join(root, to));
 	});
 
 	it("builds the page that is out and leaves out the one that isn't", async function() {

@@ -1,13 +1,56 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { readFrontMatter } from "../src/frontMatter";
+import { dateIn, formatLike, isDay } from "../src/dates";
+import { getField, readFrontMatter, toList } from "../src/frontMatter";
 import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, slugify, todayText } from "../src/publish";
 import { replaceLinks } from "../src/links";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, NOW, post, tempDir, write } from "./helpers";
 
 const CHICAGO = "America/Chicago";
+
+/** The same files are in hugo-tools, so both projects are held to the same answers. */
+const shared = <T>(name: string): T => JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../test/fixtures", name), "utf8")) as T;
+
+describe("the same answers as hugo-tools", () => {
+	const { morning, notDays, empty } = shared<{ morning: [string, string][]; notDays: string[]; empty: string[] }>("dates.json");
+	const drafts = shared<{ about: string; day: string; draft: string; file: string; fields: Record<string, string | string[]>; body: string }[]>("drafts.json");
+
+	it("schedules at 08:00 in Chicago all year", () => {
+		for (const [day, written] of morning) assert.strictEqual(formatLike(undefined, dateIn(day, "08:00", CHICAGO), undefined, CHICAGO), written);
+	});
+
+	it("knows what isn't a day", () => {
+		for (const day of notDays) assert.ok(!isDay(day), day);
+	});
+
+	it("reads placeholders as nothing", () => {
+		for (const matter of empty) assert.deepStrictEqual(toList(getField(readFrontMatter(`---\n${matter}---\n`)!.data, ["tags"])), [], matter);
+	});
+
+	for (const { about, day, draft, file, fields, body } of drafts) {
+		it(about, () => {
+			const root = tempDir();
+
+			write(root, { "content/drafts/x.md": "" });
+
+			const config = makeConfig(root);
+			const types = detectTypes(root, config, [post("content/posts/2026/08-14-a.md", "A", "2026-08-14T08:00:00-05:00", ["draft: false"])]);
+			const type = types.find((item) => item.isMain)!;
+			const text = publishText(draft, readFrontMatter(draft)!.data, type, config, dateIn(day, "08:00", CHICAGO), false, CHICAGO);
+			const matter = readFrontMatter(text)!;
+
+			assert.strictEqual(publishedPath("content/drafts/x.md", type, types, String(matter.data.title), day), `content/posts/${file}`);
+			assert.strictEqual(matter.data.draft, false);
+
+			for (const [name, value] of Object.entries(fields)) assert.deepStrictEqual(Array.isArray(value) ? toList(matter.data[name]) : matter.data[name], value, name);
+
+			assert.strictEqual(text.slice(matter.bodyStart).trimStart(), body);
+			fs.rmSync(root, { recursive: true });
+		});
+	}
+});
 
 describe("paths", () => {
 	it("makes names from titles", () => {
@@ -18,10 +61,7 @@ describe("paths", () => {
 	});
 
 	it("makes the same names as hugo-publish", () => {
-		// The same file is in hugo-tools
-		const examples = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../test/fixtures/names.json"), "utf8")) as [string, string][];
-
-		for (const [title, name] of examples) assert.strictEqual(slugify(title), name);
+		for (const [title, name] of shared<[string, string][]>("names.json")) assert.strictEqual(slugify(title), name);
 	});
 
 	it("moves pages out of a drafts folder and renames dated ones", () => {
