@@ -6,27 +6,27 @@
 
 ## What to build next
 
-**Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. The other tools are released. Hugo Manager is still at 0.0.0, with 33 changelog entries waiting. In order:
+**Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. Hugo Manager is still at 0.0.0, with 37 changelog entries waiting. In order:
 
 1. **Try what tests can't.** Use the [list below](#to-try-by-hand).
 2. **Write 2 weeks of real posts with it.** The risky cases in [P0](#p0-make-every-publish-safe-and-predictable) now run as a test in seconds. What a test can't say is whether it feels right.
 3. ~~Test 10 other sites.~~ Done on 30 Dec, 2026 with 11. [The results](#the-other-sites) are in step 4.
-4. **Release 0.1.0** on the Marketplace, after checking that its trusted publishing policy is there.
+4. **Release 0.1.0** on the Marketplace, after checking that its trusted publishing policy is there. Release Hugo Image Importer and Markdown Word Count around the same time.
 5. **Then the pack** in its own repository, the blog's recommendations and the `hugo-vscode` scaffold, which need Hugo Manager on the Marketplace.
 
 ### Where each repository stands
 
-As of 30 Dec, 2026, only Hugo Manager is waiting for a release:
+As of 30 Dec, 2026, 3 repositories have something to release:
 
 | Repository | State |
 |---|---|
 | vscode-hugo-manager | On GitHub, with its tests passing there. Never released |
-| hugo-tools | Released as 0.6.2: file names match Hugo's, and drafts are never overwritten |
+| hugo-tools | Released as 0.6.2. Only tests and docs since |
 | vscode-hugo-linker | Released as 0.2.0: finds a site's own tools, lists posts first and uses Hugo Manager's pages |
-| vscode-hugo-image-importer | Released as 0.3.0: finds a site in a subfolder |
-| vscode-markdown-word-count | Released as 0.8.0: skips shortcodes and reads TOML |
+| vscode-hugo-image-importer | Released as 0.3.0. **3 new features wait:** nested fields, a size warning and an import command |
+| vscode-markdown-word-count | Released as 0.8.0. **1 new feature waits:** sharing its count |
 | kana-hugo-theme | Released as 4.1.0 |
-| chriswiegman.com | Live, with hugo-tools 0.6.2 |
+| chriswiegman.com | Live, with hugo-tools 0.6.2. The `notification-warnings` branch waits for a merge |
 
 ### To try by hand
 
@@ -34,7 +34,6 @@ As of 30 Dec, 2026, only Hugo Manager is waiting for a release:
 - **Writing mode,** with and without the preview open. Leave it and check that the layout is back.
 - **The preview panel inside VS Code.** Scrolling, sizes and the card were tested in a separate browser.
 - **Check the Live Page after signing in to GitHub.** The blog's repository is private, so without signing in the build shows as unknown.
-- **Pencil in a draft,** restart VS Code and check that the day is still there.
 - **Run the publish workflow once on GitHub,** for **now** and for **later**. Only its shell steps were run, on a computer.
 
 ### The daily build runs late
@@ -106,7 +105,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 
 **Left out on purpose:** the 1 MB cover check, which was often wrong because themes resize covers. The card in the preview measures the real image instead.
 
-**Pass when** the table above works from the keyboard, a reservation survives reopening without going live and an occasional blogger can ignore planning completely.
+**Pass when** the table above works from the keyboard, a reservation survives reopening without going live (now a test) and an occasional blogger can ignore planning completely.
 
 ### P2. Write, link and preview
 
@@ -661,8 +660,8 @@ A pack is only a Marketplace listing that installs other extensions, so each sta
 |---|---|---|---|
 | Hugo Manager | Own the site index, editorial workflow and searchable link picker. Paste images | Shares a versioned, read-only index with change notifications | Release it |
 | Hugo Linker | Suggest pages while typing a link | Uses Manager's index, finds a site's own tools, ignores what builds write and lists posts first | |
-| Hugo Image Importer | Import dropped images. Manager leaves drops to it when both are installed | Same names and folders as Manager. Finds a site in a subfolder | Nested front matter fields, keeping the fold and a size warning. An import command others can call |
-| Markdown Word Count | Count prose and fields | Reads TOML front matter and skips shortcodes | Share its counts with Details, which counts for itself today |
+| Hugo Image Importer | Import dropped images. Manager leaves drops to it when both are installed | Same names and folders as Manager. Fills in nested fields, warns above 25 MB and has an import command others can call | Release it |
+| Markdown Word Count | Count prose and fields | Reads TOML front matter and skips shortcodes. Details uses its count, and counts for itself without it | Release it |
 | Code Spell Checker | Optional spelling help the blog already recommends | | Respect existing dictionaries and allow it to be disabled |
 
 **Pasting belongs to Hugo Manager,** as the importer never had it. That way an image is never added twice.
@@ -670,8 +669,7 @@ A pack is only a Marketplace listing that installs other extensions, so each sta
 **When the pack is ready:**
 
 - Add it to the blog's `.vscode/extensions.json` and the `hugo-vscode` scaffold in hugo-tools, both at once.
-- Test all 4 of our own extensions together. So far only Manager and Linker have been.
-- Explain the difference with `hugo-pick-image`, which moves the original and refuses a name that's taken. The editor copies and picks a free name.
+- Run the tests with all 4 of our own extensions once more. They passed together on 30 Dec, 2026: dropped images go to the importer only, front matter stays folded, each page is suggested once and the word counts match.
 
 Use Kana for visual testing alongside light and high-contrast themes. Keep theme choice, Changie and AI Usage Limits independent of the pack.
 

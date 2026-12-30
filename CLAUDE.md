@@ -29,6 +29,12 @@ HUGO_SITE=/path/to/site npm test
 
 `npm run test:extension` builds a throwaway site and Git remote in the temp folder and uses `test/fakeHugo.ts`, so Hugo isn't needed. Unit tests that need the real Hugo are skipped without it.
 
+**To test all 4 of our extensions together,** compile the others first, then:
+
+```bash
+WITH_EXTENSIONS=../vscode-hugo-linker:../vscode-hugo-image-importer:../vscode-markdown-word-count npm run test:extension
+```
+
 ## Rules
 
 - **No setup.** If Hugo knows it, use Hugo's answer. If it doesn't, learn it from the newest pages. If that's unclear, show an editable guess. Don't add a setting for it.

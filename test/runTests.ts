@@ -42,6 +42,9 @@ function createSite(dir: string, remote: string): void {
 	git("push", "--quiet", "-u", "origin", "main");
 }
 
+/** Other extensions to load too, given as folders in WITH_EXTENSIONS. They have to be compiled already. */
+const others = (process.env.WITH_EXTENSIONS ?? "").split(path.delimiter).filter(Boolean).map((dir) => path.resolve(dir));
+
 async function main(): Promise<void> {
 	sanitizeLaunchEnv();
 
@@ -73,7 +76,7 @@ async function main(): Promise<void> {
 	);
 
 	await runTests({
-		extensionDevelopmentPath,
+		extensionDevelopmentPath: [extensionDevelopmentPath, ...others],
 		extensionTestsPath,
 		launchArgs: [workspaceDir, `--user-data-dir=${userDataDir}`],
 	});
