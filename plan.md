@@ -22,6 +22,17 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 
 ### P0. Make every publish safe and predictable
 
+**Done so far:**
+
+- Staged changes survive a pull and rebase exactly as they were.
+- A page that needs a link repaired, but holds other unsent work, stops publishing. If the site doesn't have that link yet, the page is only updated on this computer.
+- Pages with repaired links are remembered and sent along later, after **Only on This Computer**, a restart or a failed push.
+- A changed image that other pages use stays behind, with a note.
+- The confirmation is shown again when its scope changes before anything is written.
+- The file-creation, `imagesDir`, dateless draft and overlay timer fixes.
+
+**Next:** the affected files with their diffs in the confirmation, then the backup state of drafts.
+
 **Manager owns the confirmation and recovery.**
 
 - Show the final Hugo URL, date, time zone, destination branch, affected files and outgoing commits in one confirmation. Expand a file to review its diff. Include old paths, moved bundles, images and backlinks. Recheck before writing and ask again if the scope changed.
