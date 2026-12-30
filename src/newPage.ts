@@ -37,8 +37,7 @@ export async function newOther(store: SiteStore): Promise<string | undefined> {
 	return picked && create(store, picked.type);
 }
 
-function timestamp(): string {
-	const now = new Date();
+function timestamp(now: Date): string {
 	const pad = (value: number): string => String(value).padStart(2, "0");
 
 	return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
@@ -51,7 +50,14 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 
 	if (type.draftMode.kind === "folder") {
 		// The real name comes from the title when it's published
-		source = `${type.draftMode.folder}/${timestamp()}${bundle ? `/index${extension}` : extension}`;
+		const { folder } = type.draftMode;
+		const now = new Date();
+		const taken = (name: string): boolean => fs.existsSync(path.join(store.root, folder, name)) || fs.existsSync(path.join(store.root, folder, name + extension));
+
+		// Another draft can have been started in the same second
+		while (taken(timestamp(now))) now.setSeconds(now.getSeconds() + 1);
+
+		source = `${folder}/${timestamp(now)}${bundle ? `/index${extension}` : extension}`;
 	} else {
 		title = (await vscode.window.showInputBox({ title: `New ${type.singular}`, prompt: "Title", ignoreFocusOut: true }))?.trim();
 
@@ -84,6 +90,9 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 
 	const file = path.join(store.root, source);
 
+	// It can have appeared after the path was typed
+	if (fs.existsSync(file)) throw new Error(`There is already a file at ${source}.`);
+
 	try {
 		await runArchetype(store, type, source);
 	} catch (err) {
@@ -92,7 +101,9 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 		if (!choice) return undefined;
 
 		await fs.promises.mkdir(path.dirname(file), { recursive: true });
-		await fs.promises.writeFile(file, basicPage(type), { flag: fs.existsSync(file) ? "w" : "wx" });
+		await fs.promises.writeFile(file, basicPage(type), { flag: "wx" }).catch((failure: NodeJS.ErrnoException) => {
+			throw failure.code === "EEXIST" ? new Error(`There is already a file at ${source}.`) : failure;
+		});
 	}
 
 	await finish(store, type, file, title);

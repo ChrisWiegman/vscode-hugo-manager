@@ -224,4 +224,14 @@ suite("Extension", () => {
 		assert.match(active().document.getText(), /\[My New Post\]\(\/\d{4}\/\d{2}\/my-new-post\/\)$/);
 		await vscode.commands.executeCommand("workbench.action.files.revert");
 	});
+
+	test("starts 2 drafts in the same second as 2 files", async () => {
+		await run("new");
+
+		const one = active().document.uri.fsPath;
+
+		await run("new");
+		assert.notStrictEqual(active().document.uri.fsPath, one);
+		assert.ok(fs.existsSync(one));
+	});
 });
