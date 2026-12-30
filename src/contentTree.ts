@@ -24,6 +24,7 @@ interface Leaf {
 	page: SitePage;
 	/** Text beside the title. */
 	date: string;
+	isPinned?: boolean;
 	parent?: Group;
 }
 
@@ -88,7 +89,7 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 		item.id = node.id;
 		item.description = [node.date, backup && backup !== "saved" ? "↑" : ""].filter(Boolean).join(" ");
 		item.iconPath = hasStatus ? statusIcon(page.status) : new vscode.ThemeIcon("file");
-		item.contextValue = `page.${hasStatus ? page.status : "none"}`;
+		item.contextValue = `page.${hasStatus ? page.status : "none"}${node.isPinned ? ".pinned" : ""}`;
 		item.command = { command: "vscode.open", title: "Open", arguments: [vscode.Uri.file(page.file)] };
 		item.tooltip = [title, hasStatus ? statusLabel(page.status) : "", page.url, page.source, where].filter(Boolean).join("\n");
 		item.accessibilityInformation = { label: [title, node.date, hasStatus ? statusLabel(page.status) : "", where?.toLowerCase()].filter(Boolean).join(", ") };
@@ -136,6 +137,23 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 		this.update(store);
 	}
 
+	private pinned(store: SiteStore): string[] {
+		return this.state.get<string[]>(`pinned:${store.root}`) ?? [];
+	}
+
+	/** Keeps a page at the top of the list, or stops doing that. */
+	async pin(target: { page?: SitePage } | undefined, value: boolean): Promise<void> {
+		const store = this.sites.current;
+		const page = target?.page ?? store?.pageFor(activeFile()?.fsPath ?? "");
+
+		if (!store || !page) return;
+
+		const others = this.pinned(store).filter((source) => source !== page.source);
+
+		await this.state.update(`pinned:${store.root}`, value ? [...others, page.source] : others);
+		this.update(store);
+	}
+
 	private groupingKey(store: SiteStore, type: ContentType): string {
 		return `groupBy:${store.root}:${type.section}`;
 	}
@@ -161,6 +179,10 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 		const scheduled = store.pages
 			.filter((page) => page.status === "scheduled" && page.kind === "page")
 			.sort((a, b) => Date.parse(a.publishDate!) - Date.parse(b.publishDate!));
+
+		const pinned = this.pinned(store).map((source) => store.pages.find((page) => page.source === source)).filter((page) => page !== undefined);
+
+		if (pinned.length > 0) roots.push(this.group("pinned", "Pinned", true, (parent) => pinned.map((page) => ({ ...this.leaf(page, "", parent), isPinned: true }))));
 
 		if (drafts.length > 0) {
 			roots.push(this.group("drafts", "Drafts", true, (parent) => drafts.map((page) => this.leaf(page, store.typeFor(page.file)?.isMain ? "" : store.typeFor(page.file)?.singular ?? "", parent))));

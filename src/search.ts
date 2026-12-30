@@ -55,6 +55,25 @@ export function sameUrl(a: string, b: string): boolean {
 	return normalize(a) === normalize(b);
 }
 
+/** Takes parts such as "in:books" out of a search. */
+export function parseQuery(text: string): { query: string; sections: string[] } {
+	const sections: string[] = [];
+	const query = text.replace(/(^|\s)in:(\S*)/gi, (_match, before: string, section: string) => {
+		if (section) sections.push(fold(section));
+
+		return before;
+	});
+
+	return { query, sections };
+}
+
+/** The start of a name is enough, so results appear while someone is still typing it. */
+function isIn(page: SitePage, section: string): boolean {
+	const name = page.type || "pages";
+
+	return fold(name).startsWith(section) || (page.status === "draft" && "drafts".startsWith(section)) || (page.status === "scheduled" && "scheduled".startsWith(section));
+}
+
 export class SearchIndex {
 	private readonly entries: Entry[];
 
@@ -77,8 +96,9 @@ export class SearchIndex {
 	}
 
 	/** Pages matching every word, in any order. With no words, the ones edited last. */
-	find(query: string, include: (page: SitePage) => boolean = () => true): Match[] {
-		const entries = this.entries.filter((entry) => include(entry.page));
+	find(text: string, include: (page: SitePage) => boolean = () => true): Match[] {
+		const { query, sections } = parseQuery(text);
+		const entries = this.entries.filter((entry) => include(entry.page) && (sections.length === 0 || sections.some((section) => isIn(entry.page, section))));
 		const url = pathFromUrl(query, this.baseUrl);
 
 		if (url) {
@@ -91,7 +111,7 @@ export class SearchIndex {
 
 		if (words.length === 0) {
 			return entries
-				.filter((entry) => entry.group < 2)
+				.filter((entry) => entry.group < 2 || sections.length > 0)
 				.sort((a, b) => b.page.modified - a.page.modified || b.time - a.time)
 				.slice(0, LIMIT)
 				.map(({ page, title }) => ({ page, title }));

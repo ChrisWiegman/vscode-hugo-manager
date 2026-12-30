@@ -20,6 +20,7 @@ export interface TestApi {
 	sites: SiteManager;
 	publisher: Publisher;
 	plan: PlanView;
+	tree: ContentTree;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestApi | undefined> {
@@ -97,6 +98,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		register("unskipDay", (target?: unknown) => plan.skip(target, false)),
 		register("releaseDay", (target?: unknown) => plan.release(target)),
 		register("renameTerm", () => withSite(renameTermEverywhere)),
+		register("pin", (target?: Parameters<ContentTree["pin"]>[0]) => tree.pin(target, true)),
+		register("unpin", (target?: Parameters<ContentTree["pin"]>[0]) => tree.pin(target, false)),
 		register("showDetails", () => details.show()),
 		register("toggleFrontMatter", () => fold.toggle()),
 		register("publish", card("publish")),
@@ -134,7 +137,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 	await details.restore();
 	await fold.opened(vscode.window.activeTextEditor);
 
-	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher, plan } : undefined;
+	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher, plan, tree } : undefined;
 }
 
 /** Commands get a file from the editor title and a row from the content list. */

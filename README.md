@@ -11,6 +11,8 @@ Open your site folder in VS Code, trust it and select **Hugo Manager** in the ac
 | To do this | Do this |
 |---|---|
 | Find a page | `Cmd+Alt+P`, then type part of a title, a tag, a year, a phrase or a URL |
+| Find it in 1 section | Add `in:books`, `in:pages` or `in:drafts` to the search |
+| Keep a page within reach | Right-click it in the list and use **Pin to the Top** |
 | Start a post | `Cmd+Alt+N` |
 | Link to another page | `Cmd+Alt+L` while writing |
 | Change the title, tags and other fields | Use the **Details** panel beside the editor |

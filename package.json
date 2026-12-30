@@ -237,6 +237,16 @@
 				"command": "hugoManager.renameTerm",
 				"title": "Rename a Tag or Category…",
 				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.pin",
+				"title": "Pin to the Top",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.unpin",
+				"title": "Unpin",
+				"category": "Hugo Manager"
 			}
 		],
 		"keybindings": [
@@ -415,6 +425,14 @@
 				{
 					"command": "hugoManager.renameTerm",
 					"when": "hugoManager.hasSite"
+				},
+				{
+					"command": "hugoManager.pin",
+					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.unpin",
+					"when": "hugoManager.isContent"
 				}
 			],
 			"view/title": [
@@ -452,7 +470,7 @@
 				},
 				{
 					"command": "hugoManager.openLive",
-					"when": "view == hugoManager.content && viewItem == page.published",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.published/",
 					"group": "inline"
 				},
 				{
@@ -462,22 +480,22 @@
 				},
 				{
 					"command": "hugoManager.openLive",
-					"when": "view == hugoManager.content && viewItem == page.published",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.published/",
 					"group": "1_open@2"
 				},
 				{
 					"command": "hugoManager.publish",
-					"when": "view == hugoManager.content && viewItem == page.draft",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.draft/",
 					"group": "2_publish@1"
 				},
 				{
 					"command": "hugoManager.schedule",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.(draft|scheduled)$/",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.(draft|scheduled)/",
 					"group": "2_publish@2"
 				},
 				{
 					"command": "hugoManager.revert",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.(scheduled|published|expired)$/",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.(scheduled|published|expired)/",
 					"group": "2_publish@3"
 				},
 				{
@@ -512,8 +530,18 @@
 				},
 				{
 					"command": "hugoManager.planPage",
-					"when": "view == hugoManager.content && viewItem == page.draft && hugoManager.hasPlan",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.draft/ && hugoManager.hasPlan",
 					"group": "2_publish@0"
+				},
+				{
+					"command": "hugoManager.pin",
+					"when": "view == hugoManager.content && viewItem =~ /^page\\.(?!.*pinned)/",
+					"group": "3_pin"
+				},
+				{
+					"command": "hugoManager.unpin",
+					"when": "view == hugoManager.content && viewItem =~ /pinned$/",
+					"group": "3_pin"
 				}
 			],
 			"editor/context": [

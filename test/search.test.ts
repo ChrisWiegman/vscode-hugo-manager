@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { pathFromUrl, sameUrl, SearchIndex } from "../src/search";
+import { pathFromUrl, sameUrl, parseQuery, SearchIndex } from "../src/search";
 import { makePage, post } from "./helpers";
 
 const pages = [
@@ -56,5 +56,24 @@ describe("URLs", () => {
 		assert.ok(!sameUrl("/a", "/b"));
 		assert.strictEqual(pathFromUrl("http://localhost:1313/a/", "https://example.com"), "/a/");
 		assert.strictEqual(pathFromUrl("a b", "https://example.com"), undefined);
+	});
+});
+
+describe("searching 1 section", () => {
+	const pages = [
+		post("content/posts/a.md", "Reading List", "2026-01-01"),
+		post("content/books/b.md", "Reading in the Dark", "2026-01-01"),
+		makePage("content/about.md", "---\ntitle: Reading Me\n---\n"),
+	];
+	const index = new SearchIndex(pages, "posts", "https://example.com/");
+	const find = (query: string) => index.find(query).map((match) => match.title);
+
+	it("filters by the start of its name", () => {
+		assert.deepStrictEqual(find("reading in:books"), ["Reading in the Dark"]);
+		assert.deepStrictEqual(find("in:bo"), ["Reading in the Dark"]);
+		assert.deepStrictEqual(find("in:pages reading"), ["Reading Me"]);
+		assert.deepStrictEqual(find("in:posts in:books reading").sort(), ["Reading List", "Reading in the Dark"].sort());
+		assert.strictEqual(find("reading in:").length, 3);
+		assert.deepStrictEqual(parseQuery("login:x in:a b"), { query: "login:x  b", sections: ["a"] });
 	});
 });

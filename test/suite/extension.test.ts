@@ -403,4 +403,14 @@ suite("Extension", () => {
 		assert.ok(fs.existsSync(planned));
 		api.publisher.cancel();
 	});
+
+	test("keeps pinned pages at the top", async () => {
+		const page = api.sites.current!.pageFor(path.join(root, "content/about.md"))!;
+		const labels = (): string[] => api.tree.getChildren().map((node) => api.tree.getTreeItem(node).label as string);
+
+		await run("pin", { page });
+		assert.strictEqual(labels()[0], "Pinned");
+		await run("unpin", { page });
+		assert.ok(!labels().includes("Pinned"));
+	});
 });

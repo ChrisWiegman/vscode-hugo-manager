@@ -77,7 +77,7 @@ function pickPage(store: SiteStore, options: { placeholder: string; value?: stri
 }
 
 export async function findPage(store: SiteStore): Promise<void> {
-	const page = await pickPage(store, { placeholder: "Find a page by title, tag, year, text or URL" });
+	const page = await pickPage(store, { placeholder: "Find a page by title, tag, year, text or URL. Add in:posts to search 1 section" });
 
 	if (page) await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(page.file));
 }
