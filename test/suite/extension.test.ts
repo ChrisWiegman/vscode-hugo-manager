@@ -344,6 +344,26 @@ suite("Extension", () => {
 		assert.deepStrictEqual(lastSent(), ["A\tassets/new.png", `M\t${placeOf(first)}`]);
 	});
 
+	test("notices imported books and never sends them along", async () => {
+		const site = api.sites.current!;
+		const page = placeOf(first);
+
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, page)));
+		write("content/books/someone/a-book.md", "---\ntitle: A Book\nrating: 4\ncover: /images/books/a-book.jpg\n---\n");
+		write("assets/images/books/a-book.jpg", "cover");
+		await until(() => site.pages.some((item) => item.title === "A Book"), "the book shows up");
+		assert.ok((await listImages(root, site.config!, site.pages)).some((image) => image.name === "a-book.jpg"));
+
+		await active().edit((edit) => edit.insert(active().document.lineAt(active().document.lineCount - 1).range.end, "\nMore\n"));
+		await run("update");
+		await api.publisher.confirm("send");
+		assert.deepStrictEqual(lastSent(), [`M\t${page}`]);
+		assert.match(git("status", "--porcelain", "--untracked-files=all"), /content\/books\/someone\/a-book\.md/);
+		fs.rmSync(path.join(root, "content/books"), { recursive: true });
+		fs.rmSync(path.join(root, "assets/images/books"), { recursive: true });
+		await site.refresh();
+	});
+
 	test("sends exactly the files it lists when a bundle moves", async () => {
 		const folder = (day: string): string => `content/posts/${day.slice(0, 4)}/${day.slice(5)}-bundle`;
 
