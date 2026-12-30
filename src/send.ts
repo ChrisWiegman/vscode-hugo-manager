@@ -117,6 +117,15 @@ export async function unsentFiles(remote: Remote, dir: string): Promise<Set<stri
 	return new Set([...changed, ...committed].map((file) => path.join(root, path.posix.relative(folder, file))));
 }
 
+/** Files in the folder that were sent in some form, as absolute paths. */
+export async function onlineFiles(remote: Remote, dir: string): Promise<Set<string>> {
+	const folder = relative(remote, dir);
+	const names = split(await git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", remote.upstream, "--", `${folder}/`]));
+	const root = path.resolve(dir);
+
+	return new Set(names.map((file) => path.join(root, path.posix.relative(folder, file))));
+}
+
 /** The text of a file as it was last sent, or undefined when it never was. */
 export function sentText(remote: Remote, file: string): Promise<string | undefined> {
 	return textAt(remote, file, remote.upstream);

@@ -5,7 +5,7 @@ import { sameUrl } from "./search";
 import { displayTitle, isBundleFile, SitePage } from "./site";
 import { activeFile, SiteManager, SiteStore } from "./siteStore";
 import { ContentType, newestFirst } from "./types";
-import { statusIcon, statusLabel } from "./ui";
+import { backupText, statusIcon, statusLabel } from "./ui";
 
 interface Group {
 	kind: "group";
@@ -78,18 +78,20 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 
 		const { page } = node;
 		const title = displayTitle(page);
-		const unsent = page.status !== "draft" && this.sites.current?.unsent.has(page.file);
+		const isDraft = page.status === "draft";
+		const backup = this.sites.current?.unsent.has(page.file) || isDraft ? this.sites.current?.backupOf(page.file) : undefined;
+		const where = backupText(backup, isDraft);
 		const item = new vscode.TreeItem(title);
 		// Files Hugo doesn't publish by themselves have no status to show
 		const hasStatus = page.kind !== "resource";
 
 		item.id = node.id;
-		item.description = [node.date, unsent ? "↑" : ""].filter(Boolean).join(" ");
+		item.description = [node.date, backup && backup !== "saved" ? "↑" : ""].filter(Boolean).join(" ");
 		item.iconPath = hasStatus ? statusIcon(page.status) : new vscode.ThemeIcon("file");
 		item.contextValue = `page.${hasStatus ? page.status : "none"}`;
 		item.command = { command: "vscode.open", title: "Open", arguments: [vscode.Uri.file(page.file)] };
-		item.tooltip = [title, hasStatus ? statusLabel(page.status) : "", page.url, page.source, unsent ? "Only on this computer" : ""].filter(Boolean).join("\n");
-		item.accessibilityInformation = { label: [title, node.date, hasStatus ? statusLabel(page.status) : "", unsent ? "only on this computer" : ""].filter(Boolean).join(", ") };
+		item.tooltip = [title, hasStatus ? statusLabel(page.status) : "", page.url, page.source, where].filter(Boolean).join("\n");
+		item.accessibilityInformation = { label: [title, node.date, hasStatus ? statusLabel(page.status) : "", where?.toLowerCase()].filter(Boolean).join(", ") };
 
 		return item;
 	}

@@ -58,7 +58,8 @@ export interface PageState {
 	type: string;
 	status: "draft" | "scheduled" | "published" | "expired" | "none";
 	statusText: string;
-	unsent: boolean;
+	/** Says that the latest version is only on this computer, or where a draft is kept. */
+	backup?: { text: string; title: string; needed: boolean };
 	address?: string;
 	addressIsLive: boolean;
 }

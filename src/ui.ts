@@ -3,6 +3,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { smallestChange } from "./frontMatter";
 import { Status } from "./site";
+import { Backup } from "./siteStore";
 
 const ICONS: Record<Status, [string, string]> = {
 	published: ["check", "charts.green"],
@@ -15,6 +16,16 @@ export function statusIcon(status: Status): vscode.ThemeIcon {
 	const [icon, color] = ICONS[status];
 
 	return new vscode.ThemeIcon(icon, new vscode.ThemeColor(color));
+}
+
+/** Says where the latest version of a page is, or nothing for a page that isn't a draft and was sent. */
+export function backupText(backup: Backup | undefined, isDraft: boolean): string | undefined {
+	switch (backup) {
+		case "local": return isDraft ? "Only on this computer" : "Not sent yet";
+		case "changed": return isDraft ? "Changed since it was saved online" : "Changes not sent yet";
+		case "saved": return isDraft ? "Saved online" : undefined;
+		default: return undefined;
+	}
 }
 
 export function statusLabel(status: Status): string {

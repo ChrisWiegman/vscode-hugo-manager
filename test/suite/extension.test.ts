@@ -107,6 +107,7 @@ suite("Extension", () => {
 
 		assert.match(text, /^draft: true$/m);
 		assert.match(text, /^title: ""$/m);
+		assert.strictEqual(api.sites.current!.backupOf(active().document.uri.fsPath), "local");
 	});
 
 	test("schedules a post, moves it and sends nothing else", async () => {
@@ -180,6 +181,8 @@ suite("Extension", () => {
 		assert.match(card.notes.join(" "), /takes it off the site/);
 		await api.publisher.confirm("send");
 		assert.deepStrictEqual(lastSent(), ["A\tcontent/drafts/my-new-post.md", `D\t${old}`]);
+		assert.strictEqual(api.sites.current!.backupOf(file), "saved");
+		assert.strictEqual(api.sites.current!.backupOf(file, true), "changed");
 	});
 
 	test("removes the draft when a post is sent later", async () => {

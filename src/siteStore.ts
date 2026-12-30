@@ -4,13 +4,16 @@ import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conv
 import { localZone } from "./dates";
 import { buildSchedules, findRhythm, Rhythm, withDays } from "./publish";
 import { SearchIndex } from "./search";
-import { findRemote, Remote, unsentFiles } from "./send";
+import { findRemote, onlineFiles, Remote, unsentFiles } from "./send";
 import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
 import { ContentType, detectTypes, typeOfSource } from "./types";
 
 const CONTENT = "**/*.{md,markdown,html,adoc,org,rst}";
 const RELOAD_DELAY_MS = 250;
 const STALE_MS = 10 * 60_000;
+
+/** Only on this computer, changed since it was sent, or sent as it is. */
+export type Backup = "local" | "changed" | "saved";
 
 export function hugoPath(): string {
 	return vscode.workspace.getConfiguration("hugoManager").get<string>("hugoPath") || "hugo";
@@ -26,6 +29,8 @@ export class SiteStore implements vscode.Disposable {
 	remote?: Remote;
 	conventions?: Conventions;
 	unsent = new Set<string>();
+	/** Pages that were sent before, in this form or an older one. */
+	online = new Set<string>();
 	error?: HugoError;
 
 	private readonly changed = new vscode.EventEmitter<void>();
@@ -65,6 +70,15 @@ export class SiteStore implements vscode.Disposable {
 	/** The days and time to suggest for a type of content. */
 	rhythmOf(type: ContentType | undefined): Rhythm | undefined {
 		return type && withDays(type.isMain ? this.setting("schedule.days") : undefined, findRhythm(type.pages, this.zone));
+	}
+
+	/** Where the latest version of a page is, or undefined for a site that isn't sent anywhere. */
+	backupOf(file: string, isDirty = false): Backup | undefined {
+		if (!this.remote) return undefined;
+
+		if (!this.online.has(file)) return "local";
+
+		return isDirty || this.unsent.has(file) ? "changed" : "saved";
 	}
 
 	setting(name: string): unknown {
@@ -184,12 +198,15 @@ export class SiteStore implements vscode.Disposable {
 	private async readUnsent(): Promise<void> {
 		if (!this.remote || !this.config) {
 			this.unsent = new Set();
+			this.online = new Set();
 
 			return;
 		}
 
 		try {
-			this.unsent = await unsentFiles(this.remote, path.join(this.root, this.config.contentDir));
+			const dir = path.join(this.root, this.config.contentDir);
+
+			[this.unsent, this.online] = await Promise.all([unsentFiles(this.remote, dir), onlineFiles(this.remote, dir)]);
 		} catch (err) {
 			this.log.warn(`Could not compare with the remote: ${err instanceof Error ? err.message : String(err)}`);
 		}

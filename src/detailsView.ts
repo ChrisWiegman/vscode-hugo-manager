@@ -5,12 +5,11 @@ import { FrontMatterFold } from "./fold";
 import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
 import { listImages } from "./images";
 import { importImage } from "./importImage";
-import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, ToDetails } from "./messages";
+import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageState, ToDetails } from "./messages";
 import { Publisher, saveLabel } from "./publisher";
-import { sentText } from "./send";
-import { activeFile, SiteManager, SiteStore } from "./siteStore";
+import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
 import { ContentType, detectFields, emptyUsualFields, Field, termsInUse } from "./types";
-import { applyText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
+import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
 
 const REFRESH_DELAY_MS = 60;
 const ADDRESS_DELAY_MS = 500;
@@ -22,7 +21,6 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private file?: string;
 	/** Page the panel was about before this one. */
 	private lastFile?: string;
-	private sent?: { file: string; unsent: Set<string>; answer: Promise<boolean> };
 	private readonly disposables: vscode.Disposable[] = [];
 	private refreshTimer?: NodeJS.Timeout;
 	private addressTimer?: NodeJS.Timeout;
@@ -416,8 +414,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		const data = matter?.data ?? {};
 		const type = store.typeFor(file);
 		const page = store.pageFor(file);
-		const unsent = store.remote !== undefined && page?.status !== "draft" && (store.unsent.has(file) || document.isDirty);
-		const canSave = store.remote !== undefined && (store.unsent.has(file) || document.isDirty);
+		const backup = store.backupOf(file, document.isDirty);
+		const waits = backup === "local" || backup === "changed";
 		const isDraft = page ? page.status === "draft" : getField(data, ["draft"]) === true;
 		const status = !page && !isDraft ? "none" : page?.kind === "resource" ? "none" : isDraft ? "draft" : page!.status;
 		const state: Omit<DetailsState, "edit"> = {
@@ -426,13 +424,13 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,
 				statusText: statusText(status, page?.publishDate ?? page?.date, store.zone),
-				unsent,
+				backup: describeBackup(backup, isDraft, store.remote?.host),
 				address: page?.url,
 				addressIsLive: page?.status === "published",
 			},
 			fields: [],
 			missing: [],
-			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(canSave, store.remote?.host) : actionsFor(status, unsent, store.remote !== undefined, unsent && await this.wasSent(store, file)) : [],
+			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(waits, store.remote?.host) : actionsFor(status, backup) : [],
 			card: this.publisher.cardFor(file),
 		};
 
@@ -446,15 +444,6 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
 
 		return state;
-	}
-
-	/** Whether the site has some version of the page already. Asked again only after something was saved or sent. */
-	private wasSent(store: SiteStore, file: string): Promise<boolean> {
-		if (this.sent?.file !== file || this.sent.unsent !== store.unsent) {
-			this.sent = { file, unsent: store.unsent, answer: sentText(store.remote!, file).then((text) => text !== undefined) };
-		}
-
-		return this.sent.answer;
 	}
 
 	private async fieldStates(store: SiteStore, file: string, type: ContentType | undefined, matter: FrontMatter | undefined, status: string): Promise<FieldState[]> {
@@ -563,6 +552,20 @@ function statusText(status: string, date: string | undefined, zone: string): str
 	return status === "scheduled" ? `${label} for ${longDay(dayIn(time, zone))} at ${timeIn(time, zone)}` : `${label} ${longDay(date.slice(0, 10))}`;
 }
 
+function describeBackup(backup: Backup | undefined, isDraft: boolean, host: string | undefined): PageState["backup"] {
+	const text = backupText(backup, isDraft);
+
+	if (!text) return undefined;
+
+	const needed = backup !== "saved";
+
+	return {
+		text: `${needed ? "↑ " : ""}${text}`,
+		title: needed ? "The latest version is only on this computer" : `The latest version is also on ${host ?? "your Git remote"}. It isn't published`,
+		needed,
+	};
+}
+
 function draftActions(canSave: boolean, host: string | undefined): Button[] {
 	return [
 		{ id: "publish", label: "Publish", primary: true },
@@ -571,17 +574,19 @@ function draftActions(canSave: boolean, host: string | undefined): Button[] {
 	];
 }
 
-function actionsFor(status: string, unsent: boolean, canSend: boolean, wasSent: boolean): Button[] {
+function actionsFor(status: string, backup: Backup | undefined): Button[] {
+	const waits = backup === "local" || backup === "changed";
+
 	switch (status) {
 		case "scheduled": return [
-			...unsent && canSend ? [{ id: "send", label: "Send", primary: true }] : [],
+			...waits ? [{ id: "send", label: "Send", primary: true }] : [],
 			{ id: "schedule", label: "Change Date…" },
 			{ id: "publish", label: "Publish Now" },
 			{ id: "revert", label: "Back to Draft" },
 		];
 		case "published":
 		case "expired": return [
-			...unsent && canSend ? [wasSent ? { id: "update", label: "Update", primary: true } : { id: "send", label: "Send", primary: true }] : [],
+			...waits ? [backup === "changed" ? { id: "update", label: "Update", primary: true } : { id: "send", label: "Send", primary: true }] : [],
 			{ id: "revert", label: "Back to Draft" },
 		];
 		default: return [];

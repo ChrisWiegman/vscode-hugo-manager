@@ -524,7 +524,7 @@ function render(): void {
 			{},
 			h("span", { class: `dot ${page.status}`, "aria-hidden": "true" }),
 			h("span", {}, [page.type, page.statusText].filter(Boolean).join(" · ")),
-			page.unsent && h("span", { class: "unsent", title: "The latest version is only on this computer" }, "↑ Not sent yet"),
+			page.backup && h("span", { class: page.backup.needed ? "unsent" : "hint", title: page.backup.title }, page.backup.text),
 		),
 		page?.address && page.addressIsLive && h("button", { class: "link address", "data-key": "address", title: "Open on the live site", click: () => vscode.postMessage({ type: "openAddress" }) }, page.address),
 		error && h(

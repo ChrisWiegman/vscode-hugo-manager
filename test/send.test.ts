@@ -2,7 +2,7 @@ import * as assert from "assert";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { changedFiles, findRemote, Remote, send, SendError, sentText, unsentFiles, waitingCommits } from "../src/send";
+import { changedFiles, findRemote, onlineFiles, Remote, send, SendError, sentText, unsentFiles, waitingCommits } from "../src/send";
 import { tempDir, write } from "./helpers";
 
 describe("sending", function() {
@@ -186,6 +186,12 @@ describe("sending", function() {
 		assert.deepStrictEqual([...await unsentFiles(remote, path.join(site, "content"))].sort(), [file("content/a.md"), file("content/new.md")]);
 		assert.strictEqual(await sentText(remote, file("content/a.md")), "a\n");
 		assert.strictEqual(await sentText(remote, file("content/new.md")), undefined);
+	});
+
+	it("knows which files were ever sent", async () => {
+		write(site, { "content/a.md": "edited\n", "content/new.md": "x" });
+
+		assert.deepStrictEqual([...await onlineFiles(remote, path.join(site, "content"))].sort(), [file("content/a.md"), file("content/drafts/d.md")]);
 	});
 
 	it("has nowhere to send to without a remote", async () => {
