@@ -144,6 +144,24 @@ textarea {
 	opacity: 0.7;
 }
 
+.pages ul {
+	margin: 4px 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pages li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
+	padding: 4px 0;
+}
+
+.pages button.link:first-child {
+	width: 100%;
+	text-align: left;
+}
+
 .fitting {
 	display: flex;
 	flex-wrap: wrap;

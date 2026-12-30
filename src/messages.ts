@@ -68,6 +68,12 @@ export interface PageState {
 	addressIsLive: boolean;
 }
 
+export interface PageRow {
+	file: string;
+	title: string;
+	detail: string;
+}
+
 export interface DetailsState {
 	page?: PageState;
 	/** Shown instead of a page. */
@@ -78,6 +84,9 @@ export interface DetailsState {
 	/** What is worth fixing in a page that isn't live yet, or only the empty fields of one that is. */
 	checks: CheckState[];
 	notice?: { text: string; old?: string; new?: string; warning: boolean; buttons: Button[] };
+	/** Pages that link here, and others about the same things. */
+	linkedFrom: PageRow[];
+	related: PageRow[];
 	actions: Button[];
 	card?: CardState;
 	/** Highest edit already in this state, so older values don't replace newer typing. */
@@ -95,6 +104,7 @@ export type FromDetails =
 	| { type: "body" }
 	| { type: "show"; offset?: number; field?: string; line?: number }
 	| { type: "openAddress" }
+	| { type: "page"; file: string; insert: boolean }
 	| { type: "plan"; day?: string; time?: string; path?: string }
 	| { type: "confirm"; id: string }
 	| { type: "diff"; index: number }

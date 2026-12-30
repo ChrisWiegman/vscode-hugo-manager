@@ -92,8 +92,13 @@ export async function linkToPage(store: SiteStore, editor: vscode.TextEditor): P
 		include: (item) => item.url !== "" && item.status !== "draft" && item.status !== "expired" && item.file !== document.uri.fsPath,
 	});
 
-	if (!page) return;
+	if (page) await insertLink(editor, page);
+}
 
+/** Links the selected words to a page, or inserts a link with its title. */
+export async function insertLink(editor: vscode.TextEditor, page: SitePage): Promise<void> {
+	const { document, selection } = editor;
+	const selected = document.getText(selection);
 	// Spaces at the ends of a selection belong outside the link
 	const [, before, words, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(selected)!;
 	const text = words || page.title.replace(/([[\]\\])/g, "\\$1");

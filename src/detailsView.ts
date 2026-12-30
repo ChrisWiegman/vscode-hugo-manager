@@ -1,15 +1,17 @@
 import * as vscode from "vscode";
 import { AddressChange, Addresses } from "./addresses";
 import { dateIn, dayIn, formatLike, longDay, namedDay, timeIn } from "./dates";
+import { insertLink } from "./findPage";
 import { FrontMatterFold } from "./fold";
 import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
 import { listImages } from "./images";
 import { importImage } from "./importImage";
-import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageState, ToDetails } from "./messages";
+import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageRow, PageState, ToDetails } from "./messages";
 import { pencilledDay } from "./planner";
 import { checkPage } from "./publish";
 import { checkState, Publisher, saveLabel } from "./publisher";
-import { SitePage } from "./site";
+import { relatedPages } from "./related";
+import { displayTitle, SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
 import { suggestTerms } from "./terms";
 import { ContentType, detectFields, Field, termsInUse } from "./types";
@@ -32,6 +34,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private edits: Promise<void> = Promise.resolve();
 	private lastEdit = 0;
 	private pendingFocus?: string;
+	private nearby?: { page: SitePage; links: unknown; rows: Pick<DetailsState, "linkedFrom" | "related"> };
 	private imagePaths?: { store: SiteStore; pages: unknown; paths: Promise<string[]> };
 
 	constructor(
@@ -232,6 +235,19 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 				break;
 			}
+			case "page": {
+				const page = store.pageFor(message.file);
+
+				if (!page) break;
+
+				if (message.insert) {
+					await insertLink(await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: columnOf(file) }), page);
+				} else {
+					await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(page.file));
+				}
+
+				break;
+			}
 			case "plan":
 				await this.publisher.adjust(message);
 				break;
@@ -406,7 +422,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	private async describe(): Promise<Omit<DetailsState, "edit">> {
 		const { file } = this;
-		const nothing = { fields: [], checks: [], actions: [] };
+		const nothing = { fields: [], checks: [], linkedFrom: [], related: [], actions: [] };
 
 		if (!file) return { ...nothing, empty: "Open a page to see its details." };
 
@@ -437,6 +453,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			},
 			fields: [],
 			checks: [],
+			linkedFrom: [],
+			related: [],
 			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(waits, store.remote?.host) : actionsFor(status, backup) : [],
 			card: this.publisher.cardFor(file),
 		};
@@ -456,9 +474,32 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			state.checks = checks.filter((check) => status === "draft" || status === "scheduled" || check.isEmptyField).map(checkState);
 		}
 
+		if (page) Object.assign(state, this.neighbours(store, page));
+
 		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
 
 		return state;
+	}
+
+	/** Based on what is saved, so it doesn't have to be worked out while someone types. */
+	private neighbours(store: SiteStore, page: SitePage): Pick<DetailsState, "linkedFrom" | "related"> {
+		if (this.nearby?.page !== page || this.nearby.links !== store.links) {
+			const row = (item: SitePage, detail: string): PageRow => ({ file: item.file, title: displayTitle(item), detail });
+			const day = (item: SitePage): string => item.date ? longDay(item.date.slice(0, 10)) : "";
+			// Books and the like would crowd out the posts
+			const candidates = store.pages.filter((item) => item.type === store.mainType?.section || item.type === "");
+
+			this.nearby = {
+				page,
+				links: store.links,
+				rows: {
+					linkedFrom: [...new Set(store.links.linksTo(page).map((item) => item.page))].map((item) => row(item, day(item))),
+					related: page.kind === "page" ? relatedPages(page, candidates, store.links).map((item) => row(item.page, [day(item.page), item.shared.join(", ")].filter(Boolean).join(" · "))) : [],
+				},
+			};
+		}
+
+		return this.nearby.rows;
 	}
 
 	private async fieldStates(store: SiteStore, file: string, type: ContentType | undefined, matter: FrontMatter | undefined, status: string, text: string): Promise<FieldState[]> {

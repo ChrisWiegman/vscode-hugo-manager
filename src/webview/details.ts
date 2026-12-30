@@ -1,4 +1,4 @@
-import type { Button, CardState, CheckState, DetailsState, FieldInput, FieldState, FromDetails, ToDetails } from "../messages";
+import type { Button, CardState, CheckState, DetailsState, FieldInput, FieldState, FromDetails, PageRow, ToDetails } from "../messages";
 import { fill, h } from "./dom";
 import "./details.css";
 
@@ -525,12 +525,15 @@ const top = h("div");
 const main = h("div", { class: "fields" });
 const more = h("details", {}, h("summary"));
 const bottom = h("div", { class: "bottom" });
+const related = h("details", { class: "pages" });
+const linkedFrom = h("details", { class: "pages" });
+const nearby = h("div", {}, related, linkedFrom);
 let fields = new Map<string, Field>();
 let shape = "";
 let state: DetailsState | undefined;
 let focusNext: string | undefined;
 
-app.append(top, cardBox, main, more, bottom);
+app.append(top, cardBox, main, more, bottom, nearby);
 
 function render(): void {
 	if (!state) return;
@@ -607,6 +610,9 @@ function render(): void {
 		}))),
 	);
 
+	renderPages(related, "Related", state.related, true);
+	renderPages(linkedFrom, "Links here", state.linkedFrom, false);
+
 	if (isNewCard) {
 		const heading = document.getElementById("card-heading");
 
@@ -615,6 +621,22 @@ function render(): void {
 	}
 
 	if (focusNext) focusField(focusNext);
+}
+
+/** The list stays open while its content changes. */
+function renderPages(target: HTMLDetailsElement, label: string, rows: PageRow[], canInsert: boolean): void {
+	target.hidden = rows.length === 0;
+	fill(
+		target,
+		h("summary", { "data-key": "summary" }, `${label} (${rows.length})`),
+		h("ul", {}, ...rows.map((row) => h(
+			"li",
+			{},
+			h("button", { class: "link", "data-key": `open-${row.file}`, title: "Open", click: () => vscode.postMessage({ type: "page", file: row.file, insert: false }) }, row.title),
+			h("span", { class: "hint" }, row.detail),
+			canInsert && h("button", { class: "link", "data-key": `insert-${row.file}`, "aria-label": `Insert a link to ${row.title}`, click: () => vscode.postMessage({ type: "page", file: row.file, insert: true }) }, "Insert Link"),
+		))),
+	);
 }
 
 function focusField(id: string): void {
