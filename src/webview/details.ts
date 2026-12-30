@@ -262,6 +262,7 @@ function imageButtons(id: string): HTMLElement {
 class ListField extends Field {
 	private items: string[] = [];
 	private readonly chips = h("ul", { class: "chips" });
+	private readonly fitting = h("div", { class: "fitting" });
 	private readonly box: SuggestBox;
 
 	constructor(state: FieldState, file: string) {
@@ -275,7 +276,7 @@ class ListField extends Field {
 		this.box.input.addEventListener("keydown", (event) => {
 			if (event.key === "Backspace" && this.box.input.value === "" && this.items.length > 0) this.set(this.items.slice(0, -1));
 		});
-		this.element.append(this.label(), this.chips, this.box.element);
+		this.element.append(this.label(), this.chips, this.box.element, this.fitting);
 
 		if (state.kind === "image") this.element.append(imageButtons(state.id));
 
@@ -294,6 +295,10 @@ class ListField extends Field {
 	}
 
 	private render(): void {
+		const fitting = (this.state.fitting ?? []).filter((term) => !this.items.includes(term));
+
+		this.fitting.hidden = fitting.length === 0;
+		fill(this.fitting, ...fitting.map((term) => h("button", { class: "link", "data-key": `fits-${term}`, "aria-label": `Add ${term}`, click: () => this.set([...this.items, term]) }, `+ ${term}`)));
 		this.chips.hidden = this.items.length === 0;
 		this.chips.replaceChildren(...this.items.map((item, i) => h("li", { title: item }, h("span", {}, item), h("button", {
 			"aria-label": `Remove ${item}`,

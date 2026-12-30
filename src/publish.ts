@@ -5,6 +5,7 @@ import { Data, DateText, getField, setField, toList } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage, withoutCode } from "./images";
 import { sameUrl } from "./search";
 import { displayTitle, isBundleFile, SiteConfig, SitePage } from "./site";
+import { usualSpelling } from "./terms";
 import { ContentType, draftFolderOf, emptyFields, FieldRules, fillTemplate, nameInPath, usesDate } from "./types";
 
 /** A name for a file, made from a title. */
@@ -318,6 +319,12 @@ function contentChecks({ data, body, bodyStart, pages, file, config, type }: Che
 
 	for (const name of config.taxonomies) {
 		const terms = getField(data, [name]);
+
+		for (const term of toList(terms)) {
+			const usual = usualSpelling(pages.filter((page) => page.file !== file), name, term);
+
+			if (usual) checks.push({ message: `“${term}” is written “${usual}” on other pages`, field: [name] });
+		}
 
 		if (Array.isArray(terms) && terms.length > 1 && terms.some((term) => term === null || String(term).trim() === "")) checks.push({ message: `Has an empty entry: ${name}`, field: [name] });
 	}

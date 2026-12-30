@@ -11,6 +11,7 @@ import { cleanUp } from "./overlay";
 import { PlanView } from "./planView";
 import { Preview } from "./preview";
 import { Publisher } from "./publisher";
+import { renameTermEverywhere } from "./renameTerm";
 import { activeFile, SiteManager, SiteStore } from "./siteStore";
 import { errorText } from "./ui";
 
@@ -95,6 +96,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		register("skipDay", (target?: unknown) => plan.skip(target, true)),
 		register("unskipDay", (target?: unknown) => plan.skip(target, false)),
 		register("releaseDay", (target?: unknown) => plan.release(target)),
+		register("renameTerm", () => withSite(renameTermEverywhere)),
 		register("showDetails", () => details.show()),
 		register("toggleFrontMatter", () => fold.toggle()),
 		register("publish", card("publish")),

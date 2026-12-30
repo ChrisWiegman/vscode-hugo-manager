@@ -11,6 +11,7 @@ import { checkPage } from "./publish";
 import { checkState, Publisher, saveLabel } from "./publisher";
 import { SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
+import { suggestTerms } from "./terms";
 import { ContentType, detectFields, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
 
@@ -444,7 +445,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		if (matter?.format === "json") state.readOnly = "JSON front matter can only be edited in the file.";
 
-		state.fields = await this.fieldStates(store, file, type, matter, status);
+		state.fields = await this.fieldStates(store, file, type, matter, status, `${toList(getField(data, ["title"])).join(" ")}\n${document.getText().slice(matter?.bodyStart ?? 0)}`);
 
 		if (type && page?.kind === "page") {
 			const text = document.getText();
@@ -460,7 +461,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		return state;
 	}
 
-	private async fieldStates(store: SiteStore, file: string, type: ContentType | undefined, matter: FrontMatter | undefined, status: string): Promise<FieldState[]> {
+	private async fieldStates(store: SiteStore, file: string, type: ContentType | undefined, matter: FrontMatter | undefined, status: string, text: string): Promise<FieldState[]> {
 		const data = matter?.data ?? {};
 		const waiting = status === "draft" || status === "scheduled";
 		const fields = fieldsFor(store, type, data)
@@ -474,7 +475,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			const base = { id, label: field.label, kind: field.kind, multiple: field.multiple, more: field.more };
 
 			switch (field.kind) {
-				case "taxonomy": return { ...base, value: toList(value), suggestions: termsInUse(store.pages, taxonomyName(store, id)) };
+				case "taxonomy": return { ...base, value: toList(value), suggestions: termsInUse(store.pages, taxonomyName(store, id)), fitting: suggestTerms(store.pages.filter((page) => page.file !== file), taxonomyName(store, id), toList(value), text) };
 				case "list": return { ...base, value: toList(value) };
 				case "image": return { ...base, value: field.multiple ? toList(value) : toList(value)[0] ?? "", suggestions: images };
 				case "boolean": return { ...base, value: value === true };

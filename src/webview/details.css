@@ -144,6 +144,18 @@ textarea {
 	opacity: 0.7;
 }
 
+.fitting {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 10px;
+	margin-top: 4px;
+	font-size: 0.9em;
+}
+
+.fitting[hidden] {
+	display: none;
+}
+
 .suggest {
 	position: relative;
 }

@@ -50,6 +50,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `conventions.ts`: reads `.hugo-tools.json` and picks the time zone. Use `store.zone`, never the zone of the computer.
 - `builds.ts`: reads the workflows that build the site, their schedules and which pushes start them.
 - `planner.ts`: arranges the coming weeks. A pencilled-in draft has a date and stays a draft.
+- `terms.ts`: suggests and renames tags and categories.
 - `types.ts`: detects content types, fields, file names and drafts.
 - `publish.ts`: dates, free days, paths and checks. `transaction.ts` changes and moves the file.
 - `send.ts`: commits 1 page and pushes it.

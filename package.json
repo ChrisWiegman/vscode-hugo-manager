@@ -232,6 +232,11 @@
 				"command": "hugoManager.releaseDay",
 				"title": "Take Off the Plan",
 				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.renameTerm",
+				"title": "Rename a Tag or Category…",
+				"category": "Hugo Manager"
 			}
 		],
 		"keybindings": [
@@ -406,6 +411,10 @@
 				{
 					"command": "hugoManager.releaseDay",
 					"when": "false"
+				},
+				{
+					"command": "hugoManager.renameTerm",
+					"when": "hugoManager.hasSite"
 				}
 			],
 			"view/title": [
@@ -428,6 +437,11 @@
 					"command": "hugoManager.newOther",
 					"when": "view == hugoManager.content",
 					"group": "1_new"
+				},
+				{
+					"command": "hugoManager.renameTerm",
+					"when": "view == hugoManager.content",
+					"group": "2_terms"
 				}
 			],
 			"view/item/context": [

@@ -13,6 +13,8 @@ export interface FieldState {
 	/** How to show a date field: with a time or as a day only. */
 	withTime?: boolean;
 	suggestions?: string[];
+	/** The few that fit this page, shown without typing. */
+	fitting?: string[];
 }
 
 export interface Button {
