@@ -45,6 +45,20 @@ describe("Overlay", () => {
 		overlay.dispose();
 	});
 
+	(hasHugo ? it : it.skip)("comes before the content of a site that sets its mounts in the config folder", async function() {
+		this.timeout(20_000);
+		write(root, {
+			"config/_default/hugo.toml": "baseURL = \"https://example.com/\"\n",
+			"config/_default/module.toml": "[[mounts]]\nsource = \"content\"\ntarget = \"content\"\n",
+			"content/posts/a.md": "---\ntitle: A\ndate: 2026-01-01\n---\n",
+		});
+
+		const config = parseConfig(await runHugo("hugo", ["config", "--format", "json"], root), root);
+		const page = await predictPage("hugo", root, config, "content/posts/b.md", "---\ntitle: B\ndate: 2025-01-01\n---\n");
+
+		assert.strictEqual(page?.url, "/posts/b/");
+	});
+
 	(hasHugo ? it : it.skip)("asks Hugo for the URL of text that isn't saved", async function() {
 		this.timeout(20_000);
 		write(root, {

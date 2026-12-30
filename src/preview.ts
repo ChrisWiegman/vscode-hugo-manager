@@ -89,7 +89,7 @@ class PreviewServer {
 		];
 
 		await new Promise<void>((resolve, reject) => {
-			const child = spawn(hugoPath(), args, { cwd: store.root, env: hugoEnv(store.root), stdio: ["ignore", "pipe", "pipe"] });
+			const child = spawn(hugoPath(), args, { cwd: store.root, env: { ...hugoEnv(store.root), ...withOverlay ? overlay.env : {} }, stdio: ["ignore", "pipe", "pipe"] });
 			let output = "";
 			let ready = false;
 

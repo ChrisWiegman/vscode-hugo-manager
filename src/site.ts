@@ -121,9 +121,9 @@ export class HugoError extends Error {
 	}
 }
 
-export function runHugo(hugo: string, args: string[], root: string): Promise<string> {
+export function runHugo(hugo: string, args: string[], root: string, extraEnv: NodeJS.ProcessEnv = {}): Promise<string> {
 	return new Promise((resolve, reject) => {
-		execFile(hugo, args, { cwd: root, env: hugoEnv(root), timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES }, (err, stdout, stderr) => {
+		execFile(hugo, args, { cwd: root, env: { ...hugoEnv(root), ...extraEnv }, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES }, (err, stdout, stderr) => {
 			if (!err) {
 				resolve(stdout);
 

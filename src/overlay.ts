@@ -22,6 +22,11 @@ interface Owner {
 export class Overlay {
 	readonly dir: string;
 	readonly configFile: string;
+	/**
+	 * Goes with the --config argument. The folder config/_default comes after that one, so mounts set there
+	 * would win. Hugo reads these last, but only for a setting that is already there, so it takes both.
+	 */
+	readonly env: NodeJS.ProcessEnv;
 	private readonly content: string;
 	/** Files to write again, by path. */
 	private readonly repeats = new Map<string, NodeJS.Timeout>();
@@ -37,7 +42,10 @@ export class Overlay {
 		const mounts = config.mounts.length > 0 ? config.mounts : [{ source: config.contentDir, target: "content" }];
 		const own = mounts.find((mount) => mount.target === "content") ?? {};
 
-		fs.writeFileSync(this.configFile, JSON.stringify({ module: { mounts: [{ ...own, source: this.content, target: "content" }, ...mounts] } }));
+		const all = [{ ...own, source: this.content, target: "content" }, ...mounts];
+
+		fs.writeFileSync(this.configFile, JSON.stringify({ module: { mounts: all } }));
+		this.env = { HUGO_MODULE_MOUNTS: JSON.stringify(all) };
 	}
 
 	/** The --config argument that adds this folder to the site. */
@@ -118,7 +126,7 @@ export class Overlay {
 
 	/** Asks Hugo how it sees 1 page in this folder, or undefined when Hugo leaves it out. */
 	async inspect(hugo: string, source: string): Promise<Page | undefined> {
-		const output = await runHugo(hugo, ["list", "all", "--noBuildLock", "--config", this.configArgument], this.root);
+		const output = await runHugo(hugo, ["list", "all", "--noBuildLock", "--config", this.configArgument], this.root, this.env);
 		const file = this.pathFor(source).replaceAll("\\", "/");
 
 		return parseList(output).find((page) => page.source === file);
