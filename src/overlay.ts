@@ -58,10 +58,20 @@ export class Overlay {
 
 		// A running server starts watching a new folder too late to notice what is written right away
 		if (isNewFolder) {
-			this.repeats.set(file, setTimeout(() => this.replace(file, fs.readFileSync(file, "utf8")), WATCH_DELAY_MS));
+			this.repeats.set(file, setTimeout(() => this.repeat(file), WATCH_DELAY_MS));
 		}
 
 		this.replace(file, text);
+	}
+
+	private repeat(file: string): void {
+		this.repeats.delete(file);
+
+		try {
+			this.replace(file, fs.readFileSync(file, "utf8"));
+		} catch {
+			// The file or the whole folder was removed in the meantime, so there is nothing to notice
+		}
 	}
 
 	private replace(file: string, text: string): void {
@@ -76,6 +86,7 @@ export class Overlay {
 		const file = this.pathFor(source);
 
 		clearTimeout(this.repeats.get(file));
+		this.repeats.delete(file);
 		fs.rmSync(file, { force: true });
 	}
 

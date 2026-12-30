@@ -32,6 +32,19 @@ describe("Overlay", () => {
 		assert.ok(!fs.existsSync(overlay.dir));
 	});
 
+	it("doesn't mind when a new file is gone before it's written again", async () => {
+		const overlay = new Overlay(root, makeConfig(root));
+
+		overlay.write("content/posts/a.md", "x");
+		overlay.write("content/notes/b.md", "x");
+		fs.rmSync(overlay.pathFor("content/posts/a.md"));
+		await new Promise((resolve) => setTimeout(resolve, 700));
+
+		assert.ok(!fs.existsSync(overlay.pathFor("content/posts/a.md")));
+		assert.strictEqual(fs.readFileSync(overlay.pathFor("content/notes/b.md"), "utf8"), "x");
+		overlay.dispose();
+	});
+
 	(hasHugo ? it : it.skip)("asks Hugo for the URL of text that isn't saved", async function() {
 		this.timeout(20_000);
 		write(root, {
