@@ -53,6 +53,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `terms.ts`: suggests and renames tags and categories.
 - `links.ts`: finds, resolves and repairs links between pages. Use `store.links`, as making the index takes a while.
 - `related.ts`: ranks pages about the same things.
+- `stats.ts`: counts words, headings, links and images.
 - `types.ts`: detects content types, fields, file names and drafts.
 - `publish.ts`: dates, free days, paths and checks. `transaction.ts` changes and moves the file.
 - `send.ts`: commits 1 page and pushes it.

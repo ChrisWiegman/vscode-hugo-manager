@@ -144,6 +144,20 @@ textarea {
 	opacity: 0.7;
 }
 
+.stats,
+.length {
+	font-size: 0.9em;
+}
+
+.stats {
+	margin-top: 8px;
+}
+
+.length {
+	display: block;
+	margin-top: 2px;
+}
+
 .pages ul {
 	margin: 4px 0;
 	padding: 0;

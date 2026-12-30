@@ -13,12 +13,15 @@ import { checkState, Publisher, saveLabel } from "./publisher";
 import { relatedPages } from "./related";
 import { displayTitle, SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
+import { pageStats, statsText } from "./stats";
 import { suggestTerms } from "./terms";
 import { ContentType, detectFields, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
 
 const REFRESH_DELAY_MS = 60;
 const ADDRESS_DELAY_MS = 500;
+/** Shows the number of words in the status bar, so it isn't repeated here. */
+const WORD_COUNT_EXTENSION = "chriswiegman.cw-markdown-word-count";
 const OPEN_KEY = "detailsOpen";
 
 /** The panel with the details of the open page. The file is the only place anything is kept. */
@@ -35,6 +38,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private lastEdit = 0;
 	private pendingFocus?: string;
 	private nearby?: { page: SitePage; links: unknown; rows: Pick<DetailsState, "linkedFrom" | "related"> };
+	/** Words each page had when it was opened. */
+	private readonly wordsBefore = new Map<string, number>();
 	private imagePaths?: { store: SiteStore; pages: unknown; paths: Promise<string[]> };
 
 	constructor(
@@ -60,6 +65,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			vscode.workspace.onDidSaveTextDocument((document) => {
 				if (document.uri.fsPath === this.file) this.refresh();
 			}),
+			vscode.workspace.onDidCloseTextDocument((document) => this.wordsBefore.delete(document.uri.fsPath)),
 			vscode.workspace.onDidRenameFiles((event) => {
 				// The old tab can be gone before the move is announced
 				const last = this.file ?? this.lastFile;
@@ -473,6 +479,12 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			// Links and images in the archive are for a link checker, not for someone fixing a typo
 			state.checks = checks.filter((check) => status === "draft" || status === "scheduled" || check.isEmptyField).map(checkState);
 		}
+
+		const stats = pageStats(document.getText().slice(matter?.bodyStart ?? 0));
+
+		if (!this.wordsBefore.has(file)) this.wordsBefore.set(file, stats.words);
+
+		state.stats = statsText(stats, this.wordsBefore.get(file), !vscode.extensions.getExtension(WORD_COUNT_EXTENSION));
 
 		if (page) Object.assign(state, this.neighbours(store, page));
 

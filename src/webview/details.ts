@@ -9,6 +9,11 @@ const TYPING_DELAY_MS = 250;
 const MAX_SUGGESTIONS = 50;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/** Search engines and cards cut these off, so their length matters. */
+const COUNTED = new Set(["title", "description"]);
+
+const count = (number: number, name: string): string => `${number} ${name}${number === 1 ? "" : "s"}`;
+
 let edits = 0;
 let ids = 0;
 
@@ -65,6 +70,7 @@ abstract class Field {
 
 class TextField extends Field {
 	private readonly input: HTMLInputElement | HTMLTextAreaElement;
+	private readonly length = h("span", { class: "hint length" });
 
 	constructor(state: FieldState, file: string) {
 		super(state, file);
@@ -74,6 +80,7 @@ class TextField extends Field {
 			id: this.inputId,
 			input: () => {
 				this.grow();
+				this.count();
 				this.change(this.input.value);
 			},
 			blur: () => this.flush(),
@@ -90,6 +97,9 @@ class TextField extends Field {
 			? h("textarea", { ...props, rows: 2 })
 			: h("input", { ...props, type: state.kind === "date" ? state.withTime ? "datetime-local" : "date" : "text", inputmode: state.kind === "number" ? "decimal" : undefined });
 		this.element.append(this.label(), this.input);
+
+		if (COUNTED.has(state.id.toLowerCase())) this.element.append(this.length);
+
 		this.show(state);
 	}
 
@@ -97,7 +107,15 @@ class TextField extends Field {
 		// Setting the same value would move the cursor
 		if (this.input.value !== state.value) this.input.value = String(state.value);
 
+		this.count();
 		requestAnimationFrame(() => this.grow());
+	}
+
+	private count(): void {
+		const { length } = [...this.input.value];
+
+		this.length.hidden = length === 0;
+		this.length.textContent = count(length, "character");
 	}
 
 	private grow(): void {
@@ -425,8 +443,6 @@ function button(item: Button, click: () => void, disabled = false): HTMLElement 
 	return h("button", { class: item.primary ? "" : "secondary", title: item.title, "data-key": `button-${item.id}`, disabled, click }, item.label);
 }
 
-const count = (number: number, name: string): string => `${number} ${name}${number === 1 ? "" : "s"}`;
-
 /** Whether the list of files is open, as the card is drawn again after every change. */
 let sendsOpen = false;
 
@@ -603,6 +619,7 @@ function render(): void {
 	fill(
 		bottom,
 		!card && state.checks.length > 0 && h("ul", { class: "checks", "aria-label": "Worth a look" }, ...state.checks.map(checkItem)),
+		!card && state.stats && h("p", { class: "hint stats" }, state.stats),
 		!card && state.actions.length > 0 && h("div", { class: "buttons" }, ...state.actions.map((item) => button(item, () => {
 			for (const field of fields.values()) field.flush();
 

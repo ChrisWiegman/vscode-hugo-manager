@@ -87,6 +87,8 @@ export interface DetailsState {
 	/** Pages that link here, and others about the same things. */
 	linkedFrom: PageRow[];
 	related: PageRow[];
+	/** A line about the length of the text. */
+	stats?: string;
 	actions: Button[];
 	card?: CardState;
 	/** Highest edit already in this state, so older values don't replace newer typing. */
