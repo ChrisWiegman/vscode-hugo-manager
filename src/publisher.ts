@@ -8,7 +8,7 @@ import { EditError, getField, readFrontMatter } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage } from "./images";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks } from "./publish";
+import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { send, SendError, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
@@ -37,6 +37,8 @@ interface Result {
 	to: string;
 	date: Date;
 	change: (text: string) => string;
+	/** Also sets the date to today. Only for pages where that makes sense. */
+	changeWithToday?: (text: string) => string;
 	address?: Page;
 	links: { page: SitePage; from: string; to: string }[];
 	checks: Check[];
@@ -224,6 +226,16 @@ export class Publisher implements vscode.Disposable {
 			checks.unshift({ message: "This changes the page's address. Choose what to do with the old one first.", blocks: true });
 		}
 
+		let changeWithToday: Result["changeWithToday"];
+
+		if (mode === "update" && type.section === "" && page?.kind === "page") {
+			const withToday = (current: string): string => todayText(current, readFrontMatter(current)?.data ?? {}, type, config, new Date()) ?? current;
+			const dated = withToday(text);
+
+			// The date can be part of the address, which has to stay the same
+			if (dated !== text && sameUrl((await predictPage(hugoPath(), store.root, config, source, dated))?.url ?? "", address?.url ?? "")) changeWithToday = withToday;
+		}
+
 		const links: Result["links"] = [];
 
 		if (mode === "schedule" && page?.status === "scheduled" && page.url && address?.url && !sameUrl(page.url, address.url)) {
@@ -248,7 +260,7 @@ export class Publisher implements vscode.Disposable {
 			}
 		}
 
-		return { source, to, date, change, address, links, checks, notes, title };
+		return { source, to, date, change, changeWithToday, address, links, checks, notes, title };
 	}
 
 	/** Where a page was before it moved, for as long as the site doesn't know about the move. */
@@ -310,12 +322,13 @@ export class Publisher implements vscode.Disposable {
 
 		try {
 			const updated: string[] = [];
+			const change = id === "sendToday" ? result.changeWithToday ?? result.change : result.change;
 
 			if (mode !== "send") {
 				const steps = result.links.map((link) => linkStep(link, (changed) => updated.push(changed)));
 
 				// The confirmation belongs to the new path from here on
-				await this.fold.keep(vscode.Uri.file(file), () => changePage(new EditorHost(store, file), result.source, result.to, result.change, steps));
+				await this.fold.keep(vscode.Uri.file(file), () => changePage(new EditorHost(store, file), result.source, result.to, change, steps));
 			}
 
 			// Sending can come much later, and the old file has to go from the site then too
@@ -530,7 +543,10 @@ function describe(plan: Plan): CardState {
 		confirm: blocked
 			? []
 			: mode === "update" || mode === "send"
-				? [{ id: "send", label: verb, primary: true }]
+				? [
+					{ id: "send", label: verb, primary: true },
+					...result.changeWithToday ? [{ id: "sendToday", label: "Update with Today's Date", title: "Also sets the date of the page to today" }] : [],
+				]
 				: canSend
 					? [{ id: "send", label: `${label} and Send`, primary: true }, { id: "local", label: "Only on This Computer" }]
 					: [{ id: "local", label, primary: true }],

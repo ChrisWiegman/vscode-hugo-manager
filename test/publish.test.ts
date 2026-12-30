@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import { readFrontMatter } from "../src/frontMatter";
-import { buildSchedules, checkPage, defaultTime, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, publishedPath, publishText, replaceLinks, slugify } from "../src/publish";
+import { buildSchedules, checkPage, defaultTime, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, post, tempDir, write } from "./helpers";
 
@@ -61,6 +61,35 @@ describe("posting days", () => {
 	it("finds nothing without a clear pattern", () => {
 		assert.strictEqual(findRhythm(on("2026-12-01", "2026-11-05", "2026-10-10", "2026-09-06", "2026-08-03", "2026-07-07", "2026-06-12", "2026-05-20"), CHICAGO), undefined);
 		assert.strictEqual(findRhythm(regular.slice(0, 5), CHICAGO), undefined);
+	});
+});
+
+describe("today's date", () => {
+	const now = new Date("2026-12-31T03:30:00Z");
+	const update = (date: string, zone = CHICAGO) => {
+		const text = `---\ntitle: Now\n${date ? `date: ${date}\n` : ""}---\nText\n`;
+		const root = "/site";
+		const [type] = detectTypes(root, makeConfig(root), [makePage("content/now.md", text)]);
+		const result = todayText(text, readFrontMatter(text)!.data, type, makeConfig(root), now, zone);
+
+		return result && /^date: (.*)$/m.exec(result)?.[1];
+	};
+
+	it("keeps the way the date is written", () => {
+		assert.strictEqual(update("2026-12-01T00:00:00+00:00"), "2026-12-30T00:00:00+00:00");
+		assert.strictEqual(update("2026-12-01"), "2026-12-30");
+		assert.strictEqual(update("2026-12-01T09:15:00-06:00"), "2026-12-30T21:30:00-06:00");
+	});
+
+	it("never picks a day that hasn't started where the date is", () => {
+		assert.strictEqual(update("2026-12-01T00:00:00+00:00", "Asia/Tokyo"), "2026-12-31T00:00:00+00:00");
+		assert.strictEqual(update("2026-12-01T00:00:00-06:00", "Asia/Tokyo"), "2026-12-30T00:00:00-06:00");
+	});
+
+	it("has nothing to do without a date or when it's from today", () => {
+		assert.strictEqual(update(""), undefined);
+		assert.strictEqual(update("2026-12-30T00:00:00+00:00"), undefined);
+		assert.strictEqual(update("2026-12-30T08:00:00-06:00"), undefined);
 	});
 });
 

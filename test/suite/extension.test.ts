@@ -179,6 +179,23 @@ suite("Extension", () => {
 		assert.deepStrictEqual(lastSent(), [`A\t${relative()}`, `D\t${old}`]);
 	});
 
+	test("updates a page with today's date", async () => {
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "content/about.md")));
+
+		const { document } = active();
+
+		await active().edit((edit) => edit.insert(document.lineAt(document.lineCount - 1).range.end, "More\n"));
+		await run("update");
+		assert.deepStrictEqual(api.publisher.cardFor(document.uri.fsPath)?.confirm.map((button) => button.id), ["send", "sendToday"]);
+		await api.publisher.confirm("sendToday");
+		assert.deepStrictEqual(lastSent(), ["M\tcontent/about.md"]);
+
+		// A date without a time is a day in the time zone of the site
+		const today = [dayIn(new Date(), localZone()), dayIn(new Date(), "UTC")].sort()[0];
+
+		assert.strictEqual(/^date: (.*)$/m.exec(git("show", "origin/main:content/about.md"))?.[1], today);
+	});
+
 	test("links to a page", async () => {
 		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "content/about.md")));
 

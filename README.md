@@ -32,6 +32,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Nothing happens before you confirm.** The confirmation shows the date, the URL and where the file goes, along with anything worth fixing, such as an image that doesn't exist.
 - **Only your page is sent.** The extension commits the page and its images, then pushes to the branch you're on. Other changed files stay where they are. Commits you haven't pushed yet go along, and the confirmation lists them.
 - **Scheduling suggests your next free day** if you post on regular days, and you can pick any date and time. A scheduled page appears when your site is next built after its date, so the site needs a scheduled build.
+- **Pages can get today's date when you update them,** which suits a page that says when it last changed. **Update** alone leaves the date as it is.
 - **Without a Git remote,** publishing changes the file and leaves the rest to you.
 
 ## Requirements

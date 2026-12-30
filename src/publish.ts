@@ -231,6 +231,39 @@ export function publishText(text: string, data: Data, type: ContentType, config:
 	return setField(result, ["draft"], type.writesDraftFalse || forceDraftField ? false : undefined);
 }
 
+/**
+ * Sets the date of a page to today, or returns undefined when it has no date or already has this one.
+ * A date at midnight stays at midnight, and never ends up in the future.
+ */
+export function todayText(text: string, data: Data, type: ContentType, config: SiteConfig, now: Date, zone = localZone()): string | undefined {
+	const own = getField(data, [type.dateField]);
+
+	if (typeof own !== "string") return undefined;
+
+	const [, clock, offset] = /^\d{4}-\d{2}-\d{2}(?:[Tt ]+(\d{2}:\d{2}(?::\d{2}(?:\.0+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?)?$/.exec(own) ?? [];
+	const today = dayIn(now, zone);
+	let value: string;
+
+	if (/^\d{4}-\d{2}-\d{2}$/.test(own) || (clock && /^[0:.]+$/.test(clock))) {
+		const there = offset && offset !== "Z" ? dayAtOffset(now, offset) : dayIn(now, offset ? "UTC" : config.timeZone ?? "UTC");
+
+		value = (there < today ? there : today) + own.slice(10);
+	} else {
+		if (own.startsWith(today)) return undefined;
+
+		value = formatLike(own, now, config.timeZone, zone);
+	}
+
+	return value === own ? undefined : setField(text, [type.dateField], new DateText(value));
+}
+
+/** The day somewhere with an offset such as -06:00. */
+function dayAtOffset(date: Date, offset: string): Day {
+	const minutes = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(-2));
+
+	return dayIn(new Date(date.getTime() + (offset.startsWith("-") ? -minutes : minutes) * 60_000), "UTC");
+}
+
 export function draftText(text: string, type: ContentType, removeDate: boolean): string {
 	const result = setField(text, ["draft"], true);
 
