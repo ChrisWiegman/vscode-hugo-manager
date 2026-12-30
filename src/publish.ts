@@ -232,6 +232,23 @@ export function publishText(text: string, data: Data, type: ContentType, config:
 }
 
 /**
+ * The text of a draft for the preview. Without a date, Hugo would show it in the year 1 and give all such
+ * drafts the same kind of address, so it gets the current one. Only where other pages have dates too.
+ */
+export function previewText(text: string, data: Data, type: ContentType, config: SiteConfig, now: Date): string {
+	const hasDate = [type.dateField, ...config.dateFields].some((name) => toList(getField(data, [name])).length > 0);
+
+	if (hasDate || !type.dateExample) return text;
+
+	try {
+		return setField(text, [type.dateField], new DateText(formatLike(type.dateExample, now, config.timeZone)));
+	} catch {
+		// Front matter that can't be edited is shown as it is
+		return text;
+	}
+}
+
+/**
  * Sets the date of a page to today, or returns undefined when it has no date or already has this one.
  * A date at midnight stays at midnight, and never ends up in the future.
  */

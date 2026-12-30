@@ -5,7 +5,7 @@ import { getField, readFrontMatter } from "./frontMatter";
 import { FromPreview, ToPreview } from "./messages";
 import { Overlay } from "./overlay";
 import { freePort, Proxy, startProxy } from "./proxy";
-import { publishedPath } from "./publish";
+import { previewText, publishedPath } from "./publish";
 import { hugoEnv, HugoError, hugoMessage, Page, withoutColor } from "./site";
 import { activeFile, hugoPath, SiteManager, SiteStore } from "./siteStore";
 import { draftFolderOf } from "./types";
@@ -345,14 +345,18 @@ export class Preview implements vscode.Disposable {
 		const type = store.typeFor(file);
 		const inDrafts = type && draftFolderOf(source, store.types);
 
-		if (!document.isDirty && !inDrafts) {
+		const written = document.getText();
+		const data = readFrontMatter(written)?.data ?? {};
+		const isDraft = inDrafts !== undefined || getField(data, ["draft"]) === true;
+		const text = type && store.config && isDraft ? previewText(written, data, type, store.config, new Date()) : written;
+
+		if (!document.isDirty && !inDrafts && text === written) {
 			this.forget(file);
 
 			return undefined;
 		}
 
-		const text = document.getText();
-		const title = String(getField(readFrontMatter(text)?.data ?? {}, ["title"]) ?? "").trim();
+		const title = String(getField(data, ["title"]) ?? "").trim();
 		// A draft in a folder of its own looks like the real thing only at the path it will be published at
 		const target = inDrafts ? publishedPath(source, type, store.types, title || "untitled", dayIn(new Date(), localZone())) : source;
 		const previous = this.written.get(file);

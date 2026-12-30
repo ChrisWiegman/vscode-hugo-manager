@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import { readFrontMatter } from "../src/frontMatter";
-import { buildSchedules, checkPage, defaultTime, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
+import { buildSchedules, checkPage, defaultTime, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, previewText, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, post, tempDir, write } from "./helpers";
 
@@ -34,6 +34,27 @@ describe("paths", () => {
 		assert.strictEqual(to("content/notes/b.md", notes), "content/notes/b.md");
 		assert.strictEqual(newPath(posts, "new", "2027-01-04"), "content/posts/2027/01-04-new.md");
 		fs.rmSync(root, { recursive: true });
+	});
+});
+
+describe("previewText", () => {
+	const now = new Date("2026-12-30T16:00:00Z");
+	const config = makeConfig();
+	const typeOf = (text: string) => detectTypes("/site", config, [makePage("content/posts/a.md", text)]).find((type) => type.section === "posts")!;
+	const preview = (text: string, type = typeOf("---\ntitle: A\ndate: 2026-08-14T08:00:00Z\n---\n")) => previewText(text, readFrontMatter(text)?.data ?? {}, type, config, now);
+
+	it("gives a draft without a date the current one", () => {
+		assert.strictEqual(readFrontMatter(preview("---\ntitle: B\n---\nText\n"))?.data.date, "2026-12-30T16:00:00Z");
+		assert.strictEqual(readFrontMatter(preview("---\ntitle: B\ndate:\n---\nText\n"))?.data.date, "2026-12-30T16:00:00Z");
+	});
+
+	it("leaves everything else alone", () => {
+		const dated = "---\ntitle: B\ndate: 2027-01-04\n---\n";
+		const undated = "---\ntitle: B\n---\n";
+
+		assert.strictEqual(preview(dated), dated);
+		assert.strictEqual(preview(undated, typeOf(undated)), undated);
+		assert.strictEqual(preview("{\"title\": \"B\"}\n"), "{\"title\": \"B\"}\n");
 	});
 });
 
