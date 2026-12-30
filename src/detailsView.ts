@@ -6,7 +6,7 @@ import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, set
 import { listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, ToDetails } from "./messages";
-import { Publisher } from "./publisher";
+import { Publisher, saveLabel } from "./publisher";
 import { sentText } from "./send";
 import { activeFile, SiteManager, SiteStore } from "./siteStore";
 import { ContentType, detectFields, emptyUsualFields, Field, termsInUse } from "./types";
@@ -417,6 +417,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		const type = store.typeFor(file);
 		const page = store.pageFor(file);
 		const unsent = store.remote !== undefined && page?.status !== "draft" && (store.unsent.has(file) || document.isDirty);
+		const canSave = store.remote !== undefined && (store.unsent.has(file) || document.isDirty);
 		const isDraft = page ? page.status === "draft" : getField(data, ["draft"]) === true;
 		const status = !page && !isDraft ? "none" : page?.kind === "resource" ? "none" : isDraft ? "draft" : page!.status;
 		const state: Omit<DetailsState, "edit"> = {
@@ -431,7 +432,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			},
 			fields: [],
 			missing: [],
-			actions: page?.kind === "page" || isDraft ? actionsFor(status, unsent, store.remote !== undefined, unsent && await this.wasSent(store, file)) : [],
+			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(canSave, store.remote?.host) : actionsFor(status, unsent, store.remote !== undefined, unsent && await this.wasSent(store, file)) : [],
 			card: this.publisher.cardFor(file),
 		};
 
@@ -562,9 +563,16 @@ function statusText(status: string, date: string | undefined): string {
 	return status === "scheduled" ? `${label} for ${longDay(dayIn(time, localZone()))} at ${timeIn(time, localZone())}` : `${label} ${longDay(date.slice(0, 10))}`;
 }
 
+function draftActions(canSave: boolean, host: string | undefined): Button[] {
+	return [
+		{ id: "publish", label: "Publish", primary: true },
+		{ id: "schedule", label: "Schedule…" },
+		...canSave ? [{ id: "save", label: saveLabel(host), title: "Keeps a copy online without publishing it" }] : [],
+	];
+}
+
 function actionsFor(status: string, unsent: boolean, canSend: boolean, wasSent: boolean): Button[] {
 	switch (status) {
-		case "draft": return [{ id: "publish", label: "Publish", primary: true }, { id: "schedule", label: "Schedule…" }];
 		case "scheduled": return [
 			...unsent && canSend ? [{ id: "send", label: "Send", primary: true }] : [],
 			{ id: "schedule", label: "Change Date…" },

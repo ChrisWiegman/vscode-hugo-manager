@@ -19,7 +19,11 @@ export interface Remote {
 	branch: string;
 	/** Such as origin/main. */
 	upstream: string;
+	/** Name of the service it's on, when it's a known one. */
+	host?: string;
 }
+
+const HOSTS = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "codeberg.org": "Codeberg" };
 
 export function git(cwd: string, args: string[]): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -43,8 +47,13 @@ export async function findRemote(root: string): Promise<Remote | undefined> {
 		const remote = (await git(root, ["config", `branch.${branch}.remote`])).trim();
 		const upstream = (await git(root, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`])).trim();
 
+		if (!remote || remote === ".") return undefined;
+
+		const url = await git(root, ["remote", "get-url", remote]).catch(() => "");
+		const host = Object.entries(HOSTS).find(([name]) => new RegExp(`(?:^|[@/.])${name.replace(".", "\\.")}[:/]`, "i").test(url))?.[1];
+
 		// Git resolves links in the path, so compare against the real one
-		return remote && remote !== "." ? { top: fs.realpathSync(top), remote, branch, upstream } : undefined;
+		return { top: fs.realpathSync(top), remote, branch, upstream, host };
 	} catch {
 		return undefined;
 	}

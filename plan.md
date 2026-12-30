@@ -248,6 +248,7 @@ v Posts
 - **If other commits are waiting,** it says so, as they'd go along too.
 - **Edits to a published page** get an **Update** button that does the same.
 - **Pages outside a section** can also be updated with today's date, as a page like Now says when it last changed. It's a second button, so fixing a typo doesn't change the date.
+- **Drafts can be saved online** without publishing them. It skips the checks, as a draft doesn't have to be finished.
 - **A page that moved but wasn't sent** remembers where it was, so sending it later also removes the old file.
 - **Without Git or a remote,** the button isn't there.
 

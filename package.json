@@ -126,7 +126,7 @@
 			},
 			{
 				"command": "hugoManager.send",
-				"title": "Send to the Site…",
+				"title": "Send to the Site or Save Draft…",
 				"category": "Hugo Manager"
 			},
 			{

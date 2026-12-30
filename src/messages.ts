@@ -29,7 +29,7 @@ export interface CheckState {
 	field?: string;
 }
 
-export type CardMode = "publish" | "schedule" | "update" | "send" | "revert";
+export type CardMode = "publish" | "schedule" | "update" | "send" | "save" | "revert";
 
 /** The confirmation shown before anything is published. */
 export interface CardState {

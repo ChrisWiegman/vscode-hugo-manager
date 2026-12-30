@@ -15,6 +15,7 @@ Open your site folder in VS Code, trust it and select **Hugo Manager** in the ac
 | Link to another page | `Cmd+Alt+L` while writing |
 | Change the title, tags and other fields | Use the **Details** panel beside the editor |
 | Publish or schedule | Press the button in the Details panel, check what will happen and confirm |
+| Keep a draft online without publishing it | **Save Draft to GitHub** in the Details panel |
 | See the page | Press the preview button above the editor or `Cmd+K V` |
 | Reuse an image | `Cmd+Alt+I` or right-click while writing, or press **Reuse…** on an image field |
 

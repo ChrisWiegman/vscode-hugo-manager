@@ -73,6 +73,19 @@ describe("sending", function() {
 		assert.deepStrictEqual(lastFiles(), ["A\tcontent/posts/b/i.png", "A\tcontent/posts/b/index.md", "D\tcontent/drafts/b/i.png", "D\tcontent/drafts/b/index.md"]);
 	});
 
+	it("knows the service the site is on", async () => {
+		const host = async (url: string) => {
+			git(site, "remote", "set-url", "origin", url);
+
+			return (await findRemote(site))?.host;
+		};
+
+		assert.strictEqual(await host("git@github.com:me/site.git"), "GitHub");
+		assert.strictEqual(await host("https://gitlab.com/me/site.git"), "GitLab");
+		assert.strictEqual(await host("https://notgithub.com/me/site.git"), undefined);
+		assert.strictEqual(remote.host, undefined);
+	});
+
 	it("handles a draft that was never committed, and names with special characters", async () => {
 		write(site, { "content/posts/[é] a.md": "x" });
 		await send(remote, [file("content/posts/[é] a.md"), file("content/drafts/never.md")], "Publish");

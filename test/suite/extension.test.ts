@@ -167,16 +167,29 @@ suite("Extension", () => {
 
 	const lastSent = (): string[] => git("show", "--name-status", "--no-renames", "--format=", "origin/main").split("\n").sort();
 
-	test("removes the old file when a page is sent later", async () => {
+	test("saves a draft online, and takes away the page it was", async () => {
+		const file = active().document.uri.fsPath;
 		const old = git("ls-files", "content/posts").split("\n").find((name) => name.endsWith("-my-new-post.md"));
 
+		await run("send");
+
+		const card = api.publisher.cardFor(file);
+
+		assert.strictEqual(card?.mode, "save");
+		assert.deepStrictEqual(card.checks, []);
+		assert.match(card.notes.join(" "), /takes it off the site/);
+		await api.publisher.confirm("send");
+		assert.deepStrictEqual(lastSent(), ["A\tcontent/drafts/my-new-post.md", `D\t${old}`]);
+	});
+
+	test("removes the draft when a post is sent later", async () => {
 		await run("publish");
 		await api.publisher.confirm("local");
 		await until(() => relative().startsWith("content/posts/"), "published here");
 		await run("send");
 		assert.strictEqual(api.publisher.cardFor(active().document.uri.fsPath)?.mode, "send");
 		await api.publisher.confirm("send");
-		assert.deepStrictEqual(lastSent(), [`A\t${relative()}`, `D\t${old}`]);
+		assert.deepStrictEqual(lastSent(), [`A\t${relative()}`, "D\tcontent/drafts/my-new-post.md"]);
 	});
 
 	test("updates a page with today's date", async () => {

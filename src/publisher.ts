@@ -10,7 +10,7 @@ import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
 import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
 import { sameUrl } from "./search";
-import { send, SendError, waitingCommits } from "./send";
+import { send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
@@ -49,6 +49,11 @@ interface Result {
 const NO_BUILD_KEY = "toldAboutBuilds";
 const MOVED_KEY = "movedFrom";
 
+/** What the button for keeping a draft online says. */
+export function saveLabel(host: string | undefined): string {
+	return host ? `Save Draft to ${host}` : "Save Draft Online";
+}
+
 /** Publishes, schedules and sends pages. Nothing happens before the confirmation in the Details panel. */
 export class Publisher implements vscode.Disposable {
 	private readonly changed = new vscode.EventEmitter<void>();
@@ -78,6 +83,10 @@ export class Publisher implements vscode.Disposable {
 		const zone = localZone();
 		const today = dayIn(new Date(), zone);
 		const page = store.pageFor(file);
+
+		// A draft doesn't have to be ready for the site
+		if (mode === "send" && page?.status === "draft") mode = "save";
+
 		const plan: Plan = { store, file, mode, day: today, time: timeIn(new Date(), zone), suggested: false, busy: true };
 
 		if (mode === "schedule") {
@@ -206,21 +215,23 @@ export class Publisher implements vscode.Disposable {
 			address = await predictPage(hugoPath(), store.root, config, to, change(text));
 		}
 
-		const checks: Check[] = mode === "revert"
+		const checks: Check[] = mode === "revert" || mode === "save"
 			? []
 			: checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config, date });
 		const notes: string[] = [];
 
 		if (to !== source && fs.existsSync(path.join(store.root, movedPath(to)))) checks.unshift({ message: `There is already a file at ${to}. Change the path.`, blocks: true });
 
-		const twin = address?.url && mode !== "revert" && store.pages.find((item) => item.url && item.file !== file && item.status !== "draft" && sameUrl(item.url, address.url));
+		const twin = address?.url && mode !== "revert" && mode !== "save" && store.pages.find((item) => item.url && item.file !== file && item.status !== "draft" && sameUrl(item.url, address.url));
 
 		if (twin) checks.unshift({ message: `Another page already has this address: ${displayTitle(twin)}`, blocks: true });
 
 		// A date without a time starts at midnight UTC, which can still be hours away
 		if (mode === "publish" && address?.status === "scheduled") checks.push({ message: "Hugo still sees this date as the future, so the page appears once the site is built later today." });
 
-		if (address?.status === "expired") checks.push({ message: "The expiry date has passed, so this page won't appear." });
+		if (mode === "save" && address && address.status !== "draft") checks.push({ message: "This page isn't a draft anymore. Publish it instead.", blocks: true });
+
+		if (mode !== "save" && address?.status === "expired") checks.push({ message: "The expiry date has passed, so this page won't appear." });
 
 		if (mode === "update" && await this.addresses.check(store, document).then((found) => found && !found.kept)) {
 			checks.unshift({ message: "This changes the page's address. Choose what to do with the old one first.", blocks: true });
@@ -248,6 +259,8 @@ export class Publisher implements vscode.Disposable {
 
 		if (mode === "revert") notes.push("Links to this page stop working once the site is next built.");
 
+		if (mode === "save" && await this.isOnline(store, source)) notes.push("The site has a version of this page that isn't a draft. Saving this one takes it off the site.");
+
 		if (mode === "schedule") notes.push(...this.buildNotes(plan, date));
 
 		if (inFolder && !title && mode !== "revert") to = source;
@@ -261,6 +274,19 @@ export class Publisher implements vscode.Disposable {
 		}
 
 		return { source, to, date, change, changeWithToday, address, links, checks, notes, title };
+	}
+
+	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */
+	private async isOnline(store: SiteStore, source: string): Promise<boolean> {
+		if (!store.remote) return false;
+
+		for (const old of [source, ...this.movedFrom(store, source)]) {
+			const text = await sentText(store.remote, path.join(store.root, old));
+
+			if (text !== undefined && getField(readFrontMatter(text)?.data ?? {}, ["draft"]) !== true) return true;
+		}
+
+		return false;
 	}
 
 	/** Where a page was before it moved, for as long as the site doesn't know about the move. */
@@ -372,7 +398,7 @@ export class Publisher implements vscode.Disposable {
 
 		try {
 			await vscode.window.withProgress(
-				{ location: vscode.ProgressLocation.Notification, title: `Sending “${result.title || "page"}” to the site…` },
+				{ location: vscode.ProgressLocation.Notification, title: mode === "save" ? "Saving the draft…" : `Sending “${result.title || "page"}” to the site…` },
 				() => send(store.remote!, files, messageFor(mode, result, store.typeFor(target))),
 			);
 			await this.forgetMove(store, result.to);
@@ -404,9 +430,10 @@ export class Publisher implements vscode.Disposable {
 			schedule: `Scheduled for ${when}`,
 			update: "Updated",
 			send: "Sent",
+			save: "Draft saved",
 			revert: "Changed back to a draft",
 		}[mode];
-		const isLive = sent && mode !== "revert" && mode !== "schedule" && result.address?.status === "published" && result.address.permalink;
+		const isLive = sent && mode !== "revert" && mode !== "save" && mode !== "schedule" && result.address?.status === "published" && result.address.permalink;
 		const suffix = sent || !store.remote ? "." : ", only on this computer for now.";
 		const choice = await vscode.window.showInformationMessage(`“${result.title || "Page"}”: ${done}${mode === "send" ? "." : suffix}`, ...isLive ? ["Open on the Live Site"] : []);
 
@@ -435,6 +462,7 @@ function messageFor(mode: CardMode, result: Result, type: ContentType | undefine
 		case "schedule": return `Schedule ${name}${type?.section === "" ? " page" : ""}`;
 		case "publish": return `Publish ${name}${type?.section === "" ? " page" : ""}`;
 		case "revert": return `Change "${result.title}" back to a draft`;
+		case "save": return result.title ? `Save draft "${result.title}"` : "Save a draft";
 		case "send": return `Send "${result.title}"`;
 		default: return `Edit the ${name}${type?.section === "" ? " page" : ""}`;
 	}
@@ -519,7 +547,7 @@ function describe(plan: Plan): CardState {
 	const zone = localZone();
 	const canSend = store.remote !== undefined;
 	const blocked = !result || result.checks.some((check) => check.blocks);
-	const verb = { publish: "Publish", schedule: "Schedule", update: "Update", send: "Send", revert: "Back to Draft" }[mode];
+	const verb = { publish: "Publish", schedule: "Schedule", update: "Update", send: "Send", save: saveLabel(store.remote?.host), revert: "Back to Draft" }[mode];
 	const isMove = store.pageFor(plan.file)?.status === "scheduled" && mode === "schedule";
 	const label = isMove ? "Change Date" : verb;
 	const checks = (result?.checks ?? []).map((check): CheckState => ({ message: check.message, blocks: check.blocks ?? false, offset: check.offset, field: check.field?.join(".") }));
@@ -527,14 +555,14 @@ function describe(plan: Plan): CardState {
 
 	return {
 		mode,
-		heading: { publish: "Publish now?", schedule: isMove ? "Pick a new date" : "Pick a date", update: "Update the live page?", send: "Send to the site?", revert: "Change back to a draft?" }[mode],
+		heading: { publish: "Publish now?", schedule: isMove ? "Pick a new date" : "Pick a date", update: "Update the live page?", send: "Send to the site?", save: `Save this draft ${store.remote?.host ? `to ${store.remote.host}` : "online"}?`, revert: "Change back to a draft?" }[mode],
 		busy: plan.busy,
 		calendar: mode === "schedule"
 			? { day: plan.day, time: plan.time, today: dayIn(new Date(), zone), suggested: plan.suggested, planned: Object.fromEntries(plannedDays(store.typeFor(plan.file)?.pages ?? [], zone)) }
 			: undefined,
-		when: result && day && mode !== "revert" ? `${namedDay(day).slice(0, 3)} ${longDay(day)} at ${timeIn(result.date, zone)}` : undefined,
-		address: mode === "revert" ? undefined : result?.address?.permalink,
-		path: result && mode !== "update" && mode !== "send" && (result.to !== result.source || plan.customPath)
+		when: result && day && mode !== "revert" && mode !== "save" ? `${namedDay(day).slice(0, 3)} ${longDay(day)} at ${timeIn(result.date, zone)}` : undefined,
+		address: mode === "revert" || mode === "save" ? undefined : result?.address?.permalink,
+		path: result && mode !== "update" && mode !== "send" && mode !== "save" && (result.to !== result.source || plan.customPath)
 			? { value: result.to, editable: true, moves: result.to !== result.source }
 			: undefined,
 		notes: result?.notes ?? [],
@@ -542,7 +570,7 @@ function describe(plan: Plan): CardState {
 		error: plan.error,
 		confirm: blocked
 			? []
-			: mode === "update" || mode === "send"
+			: mode === "update" || mode === "send" || mode === "save"
 				? [
 					{ id: "send", label: verb, primary: true },
 					...result.changeWithToday ? [{ id: "sendToday", label: "Update with Today's Date", title: "Also sets the date of the page to today" }] : [],
