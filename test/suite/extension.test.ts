@@ -59,6 +59,27 @@ suite("Extension", () => {
 		await until(() => active().visibleRanges[0].end.line > 0, "unfold");
 	});
 
+	test("folds front matter when other folding arrives late", async () => {
+		const page = api.sites.current!.pages.find((item) => item.title === "Post 2")!;
+		const slow: vscode.FoldingRangeProvider = {
+			provideFoldingRanges: () => new Promise((resolve) => setTimeout(() => resolve([]), 1000)),
+		};
+		const providers: vscode.Disposable[] = [vscode.languages.registerFoldingRangeProvider("markdown", slow)];
+
+		// VS Code drops the ranges it was waiting for when another provider appears
+		providers.push(vscode.window.onDidChangeActiveTextEditor((editor) => {
+			if (editor) setTimeout(() => providers.push(vscode.languages.registerFoldingRangeProvider("markdown", slow)), 500);
+		}));
+
+		try {
+			await vscode.window.showTextDocument(vscode.Uri.file(page.file));
+			await until(() => active().visibleRanges[0].end.line === 0, "fold");
+			await until(() => active().selection.active.line > 5, "cursor in the text");
+		} finally {
+			vscode.Disposable.from(...providers).dispose();
+		}
+	});
+
 	test("starts a post in the drafts folder without a question", async () => {
 		await run("new");
 

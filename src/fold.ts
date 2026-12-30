@@ -122,9 +122,28 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 		if (editor.visibleRanges.some((range) => range.contains(new vscode.Position(1, 0)))) this.folded.delete(key);
 	}
 
+	/** Folds again until it worked. VS Code does nothing when its folding ranges change at the same moment. */
 	private async fold(editor: vscode.TextEditor): Promise<void> {
-		await vscode.commands.executeCommand("editor.fold", { selectionLines: [0], levels: 1 });
-		this.folded.add(editor.document.uri.toString());
+		const { version } = editor.document;
+		const { selection } = editor;
+
+		for (let attempt = 0; attempt < 10; attempt++) {
+			await vscode.commands.executeCommand("editor.fold", { selectionLines: [0], levels: 1 });
+
+			// The visible ranges follow a moment later
+			for (let wait = 0; wait < 10; wait++) {
+				if (editor.visibleRanges[0]?.start.line !== 0 || editor.visibleRanges[0].end.line === 0) {
+					this.folded.add(editor.document.uri.toString());
+
+					return;
+				}
+
+				// Someone who started to write or left the page shouldn't have it folded under them
+				if (vscode.window.activeTextEditor !== editor || editor.document.version !== version || !editor.selection.isEqual(selection)) return;
+
+				await new Promise((resolve) => setTimeout(resolve, 30));
+			}
+		}
 	}
 
 	private async showErrors(document: vscode.TextDocument): Promise<void> {
