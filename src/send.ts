@@ -25,17 +25,23 @@ export interface Remote {
 
 const HOSTS = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "codeberg.org": "Codeberg" };
 
-export function git(cwd: string, args: string[]): Promise<string> {
+export function git(cwd: string, args: string[], input?: string): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
 
-		execFile("git", args, { cwd, env, timeout: TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+		const child = execFile("git", args, { cwd, env, timeout: TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
 			if (err) {
 				reject(new SendError((stderr || stdout || err.message).trim()));
 			} else {
 				resolve(stdout);
 			}
 		});
+
+		if (input !== undefined) {
+			// Git can stop before reading everything, which its exit code already reports
+			child.stdin?.on("error", () => undefined);
+			child.stdin?.end(input);
+		}
 	});
 }
 
@@ -124,6 +130,26 @@ async function commit(remote: Remote, files: string[], message: string): Promise
 	if (names.length > 0) await git(remote.top, ["commit", "--quiet", "--only", "-m", message, "--", ...literal(names)]);
 }
 
+/**
+ * Runs something that unstages files, as a rebase with autostash does, and stages them again exactly as
+ * they were. The files themselves aren't touched, so parts that weren't staged stay that way.
+ */
+async function keepStaged(remote: Remote, run: () => Promise<void>): Promise<void> {
+	const staged = split(await git(remote.top, ["diff", "--cached", "--name-only", "-z", "--no-renames"]));
+
+	if (staged.length === 0) return run();
+
+	const entries = new Map(split(await git(remote.top, ["ls-files", "--stage", "-z"])).map((line) => [line.slice(line.indexOf("\t") + 1), line]));
+	const none = "0".repeat((await git(remote.top, ["rev-parse", "HEAD"])).trim().length);
+	const input = staged.map((name) => `${entries.get(name) ?? `0 ${none}\t${name}`}\0`).join("");
+
+	try {
+		await run();
+	} finally {
+		await git(remote.top, ["update-index", "-z", "--index-info"], input);
+	}
+}
+
 async function combine(remote: Remote): Promise<void> {
 	await git(remote.top, ["fetch", "--quiet", remote.remote]);
 
@@ -138,13 +164,15 @@ async function combine(remote: Remote): Promise<void> {
 		throw new SendError(`The site has newer changes to files you have also changed: ${overlap.join(", ")}`, true);
 	}
 
-	try {
-		await git(remote.top, ["rebase", "--quiet", "--autostash", remote.upstream]);
-	} catch (err) {
-		await git(remote.top, ["rebase", "--abort"]).catch(() => undefined);
+	await keepStaged(remote, async () => {
+		try {
+			await git(remote.top, ["rebase", "--quiet", "--autostash", remote.upstream]);
+		} catch (err) {
+			await git(remote.top, ["rebase", "--abort"]).catch(() => undefined);
 
-		throw new SendError(`The site has newer changes that conflict with yours. ${err instanceof Error ? err.message.split("\n")[0] : ""}`.trim(), true);
-	}
+			throw new SendError(`The site has newer changes that conflict with yours. ${err instanceof Error ? err.message.split("\n")[0] : ""}`.trim(), true);
+		}
+	});
 }
 
 /** Commits only these files and folders, brings in anything newer and pushes. */

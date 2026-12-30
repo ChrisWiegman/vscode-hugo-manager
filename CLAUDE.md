@@ -70,6 +70,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - Sites can keep Dart Sass in `node_modules/.bin`, so `hugoEnv` adds that to `PATH`.
 - A second Hugo config replaces the site's mounts, so `Overlay` repeats them.
 - Hugo misses the first file written to a new folder, so `Overlay` writes it twice.
+- `git rebase --autostash` unstages everything, so `keepStaged` in `send.ts` stages it again.
 - Setting `hasCustomMarkdownPreview` hides VS Code's own preview buttons. It's only set on site pages, so other Markdown files keep them.
 - **The editor title bar gets 1 button,** the preview. Show Details joins it only while the panel is closed. Put anything else in the **…** menu or the panel.
 - VS Code restores the sidebar before it knows there is a Hugo site, so `DetailsView.restore` opens the panel again.

@@ -105,6 +105,38 @@ describe("sending", function() {
 		assert.strictEqual((await unsentFiles(remote, path.join(site, "content"))).size, 0);
 	});
 
+	it("keeps what was staged exactly as it was when newer changes come in", async () => {
+		write(site, { "partly.txt": "1\n", "gone.txt": "1\n" });
+		git(site, "add", "-A");
+		git(site, "commit", "--quiet", "-m", "More");
+		git(site, "push", "--quiet");
+		pushElsewhere({ "tags.json": "{}" });
+
+		write(site, { "content/a.md": "edited\n", "notes.txt": "2\n", "partly.txt": "staged\n", "[new] é.txt": "x" });
+		git(site, "add", "partly.txt", "[new] é.txt");
+		git(site, "rm", "--quiet", "gone.txt");
+		write(site, { "partly.txt": "staged\nnot staged\n" });
+
+		const state = () => [git(site, "diff", "--cached"), git(site, "diff", "notes.txt", "partly.txt"), git(site, "status", "--porcelain", "--", ":!content")];
+		const before = state();
+
+		await send(remote, [file("content/a.md")], "Update");
+
+		assert.ok(fs.existsSync(file("tags.json")));
+		assert.deepStrictEqual(state(), before);
+		assert.deepStrictEqual(lastFiles(), ["M\tcontent/a.md"]);
+	});
+
+	it("keeps what was staged when it stops at a conflict", async () => {
+		pushElsewhere({ "content/a.md": "theirs\n" });
+		write(site, { "content/a.md": "mine\n", "staged.txt": "2\n" });
+		git(site, "add", "staged.txt");
+
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"), (err: SendError) => err.conflict);
+
+		assert.strictEqual(git(site, "diff", "--cached", "--name-only"), "staged.txt");
+	});
+
 	it("stops at a conflict and leaves everything as it was", async () => {
 		pushElsewhere({ "content/a.md": "theirs\n" });
 		write(site, { "content/a.md": "mine\n", "notes.txt": "2\n" });
