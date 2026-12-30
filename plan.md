@@ -1,10 +1,84 @@
-# Hugo Manager — Plan · 29 Dec, 2026
+# Hugo Manager — Plan · 30 Dec, 2026
 
 **Hugo Manager turns VS Code into a CMS for Hugo sites.** Pick a content type, write without front matter in the way, fill in the details beside the editor, see the real page as you type and publish with a button.
 
-**Why it matters:** Hugo is great at building a site and offers nearly nothing for running one. Today that gap is filled with shell tasks, copied YAML and remembering which folder things go in.
+The [current roadmap](#what-to-build-next) starts with safe publishing, then covers planning, writing and deployment. The rest of this document records the product design and original acceptance tests.
 
-**The catch:** VS Code has no supported way for an extension to fully hide lines in its text editor. Folding gets close, leaving 1 line visible. That's the riskiest part of this plan, so it gets tested before any features are built.
+## What to build next
+
+**Start with publishing reliability.** The editor, Details panel, draft saving, scheduling, Hugo preview and image browser already exist. The [original milestones](#original-milestones-and-acceptance-tests) below preserve their design and release checks. The four stages here set the current order of work. Each stage can ship independently.
+
+### A publishing week to test
+
+Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The blog has 723 posts, 941 books, 8 standalone pages and a separate drafts folder. The local production manifest contains 721 posts and neither January post. Keep a small synthetic version of this example in tests so it works without a checkout of the blog.
+
+| Day | What I want to see | What I can do |
+|---|---|---|
+| Wed Dec 30 | Looking Back on 2026 is due | Check the deployed page |
+| Fri Jan 1 | 2027 Is the Year of 'Do It' is scheduled | Preview and reschedule |
+| Mon Jan 4 | How I Work in 2027 has an empty description | Jump to the field, fill it and send the change without publishing early |
+| Wed Jan 6 | Next opening at 08:00 Chicago time | Start a draft or assign an existing one |
+| Fri Jan 8 | Open | Write, leave open or skip |
+
+### P0. Make every publish safe and predictable
+
+**Manager owns the confirmation and recovery.**
+
+- Show the final Hugo URL, date, time zone, destination branch, affected files and outgoing commits in one confirmation. Expand a file to review its diff. Include old paths, moved bundles, images and backlinks. Recheck before writing and ask again if the scope changed.
+- Check staged, unstaged, untracked and unsaved changes separately. A saved but unfinished Uses page must never ride along with a link correction. Isolate the correction or stop and explain which file needs attention. Treat modified shared images the same way. Check every save result.
+- If a reschedule changes a URL, either include all agreed repairs or stop before sending. Remember the full set across **Only on This Computer**, a restart and a failed push. Undo edits and moves together on failure before committing. After a commit, retry the push without duplicating it.
+- Show whether a draft is local, backed up or changed since backup. Explain which files **Save Draft to GitHub** sends. On this blog, a push confined to `content/drafts/` skips deployment. A new image under `assets/` can trigger a build. Verify the draft stays out of production in both cases.
+- Distinguish the date Hugo considers publishable, the Git state and evidence that a deployment succeeded. Refresh at the next publication or expiry and on window focus or wake. A date passing or a successful push alone cannot establish that the public page changed.
+
+**Manager and hugo-tools agree on what gets written.**
+
+- Use Hugo for effective content paths, dates and URLs. Read explicit `.hugo-tools.json` conventions where present. Validate paths and time zones, explain conflicts before writing and keep sites without the CLI working. Allow optional `hugoManager.schedule.timeZone` and `hugoManager.schedule.days` overrides alongside `defaultTime`. Prefer an explicit editor preference, then the site's stated preference, then inference or local defaults. Show the effective zone.
+- Set the blog's Chicago preference explicitly so travel cannot change the intended day. Use it for calendar slots, draft timestamps, dated paths and image folders. Preserve Hugo's interpretation of offset-free dates. Compare the actual written instant to the expected build. Flag ambiguous or impossible times around daylight saving changes.
+- Share examples across the editor, CLI and GitHub workflows for timestamped drafts, YAML placeholders, title punctuation, slashes, Unicode, name collisions, date versus publishDate and year boundaries. Today the CLI strips slashes while Manager turns them into hyphens. Preserve existing live URLs. Use exclusive creation so two drafts in the same second cannot overwrite each other.
+- Match the blog's CLI rules for posts. Require a title, category and tag. Keep description and image visible even when blank. The blog sets `notesDir` to an empty string, so a short personal piece is still a post. Keep generic Manager defaults permissive and other sites' note behavior explicit. Never silently strip fields when switching types.
+
+**The blog owns deployment and notifications.**
+
+- Show the next expected build separately from the requested time. The daily 14:00 UTC run is 08:00 CST and 09:00 CDT. Align the blog's build with 08:00 Chicago year-round if exact timing matters. Test both seasons, delayed builds and a missed run. Recognize the composite build action without depending on its display name. Ignore weekly taxonomy jobs.
+- Verify the target branch and trigger. This site deploys pushes to `main`. The manual publish workflow explicitly deploys its resulting commit for **now** and relies on the daily build for **later**. Test both alongside editor pushes. Keep manual draft selection and dates validated, and scope workflow commits to intended paths.
+- Fix `.github/workflows/ping.yml` before relying on publication notifications. It selects non-drafts from `hugo list all` by commit time, which can include future posts and miss a newly live post committed weeks ago. Select from the deployed revision's production output, include newly live URLs and exclude future, expired and reverted posts. Keep the most recently edited list as a supplement.
+
+**Pass when** two weeks of publishing on a disposable Git remote preserve unrelated edits and staging, even with a simultaneous taxonomy commit, a rejected push, an unsaved backlink and a December-to-January move. Run the same draft through Manager and the CLI in separate copies. Compare fields, body, destination, resulting Hugo URL and inclusion in a production build before and after the scheduled instant.
+
+### P1. Plan the week and catch unfinished work
+
+- Add an optional **Publishing** view showing two to four weeks, occupied and open days, how far ahead I am, unassigned drafts and warnings. Start from the existing calendar and inferred rhythm. Let me skip a day, assign a draft, or move a post by keyboard or drag and drop. Route all changes through the same confirmation. Keep irregular sites quiet.
+- A tentative slot keeps `draft: true`. Distinguish a reservation from a scheduled publication. Use a compatible date field only with a clear explanation of how the CLI handles it. The CLI currently replaces dates and removes publishDate. Warn on double booking and release a slot when its draft moves or is removed.
+- Put the same actionable checks in Details, the week view and confirmation. Separate blockers from advice. Support optional per-type required fields and `hugoManager.publish.recommendedFields`. Only 11 of the latest 20 posts had descriptions, so the current 80% rule misses January 4. Keep the field in new drafts and warn when empty.
+- Check empty bodies, unfinished TODO/FIXME markers outside code, duplicate titles, empty taxonomy entries, image paths and alt text. Check links against the target's publication and expiry **at the planned time**. Link each finding to its field or line. Allow rough drafts to be saved.
+- Suggest tags from current content, including unsaved edits. Show recent and commonly paired terms, warn on case variants and preview affected pages before renaming a term. Keep weekly snippets for other editors. Test `Workflow` from January 4 against the older generated suggestions.
+- Pin Now, Uses, About, Library and Speaking. Allow section filters in search, related posts and planning. Keep books searchable. Verify a typo fix preserves the date and **Update with Today's Date** changes the rendered `last-updated` shortcode on Now and Uses without changing the URL.
+
+**Pass when** the table above works from the keyboard, a reservation survives reopening without going live and an occasional blogger can ignore planning completely.
+
+### P2. Write, link and preview
+
+- Build one link index for checking, backlinks and safe repairs. Cover root-relative and same-site absolute URLs, relative Markdown, reference definitions, Hugo ref/relref, aliases and heading fragments. Preserve query strings, anchors, link text and code samples. Flag uncertain destinations for review. The archive includes 22 matches for absolute links to the blog in inline Markdown.
+- Show inbound, outbound and related pages. Rank posts using shared terms, titles and existing links. Open, preview or insert a result. Keep books out of post suggestions by default.
+- Add an optional writing mode with centered text, wrapping, folded front matter and a side preview. Restore the previous layout on exit. Show prose words, session change, reading time, description length, headings, links and images without duplicating the status bar.
+- Add preview scroll sync, phone/tablet/desktop widths, theme switching where supported, navigation back to source and a social card based on rendered metadata. Compare Open Graph and Standard.site title, description and cover fallbacks. Show when a missing asset or oversized cover affects one output.
+- Support paste, drop and file selection, filename review, duplicate detection, alt text and image usage across pages. Warn before importing files above the blog hook's 25 MiB limit. Preview affected references before replace, rename or resize. Keep deletion separate and account for templates, slides and book covers.
+
+**Pass when** I can write an annual review, find and cite last year's post, reuse a photo, inspect the mobile page and card, then exit writing mode with the editor restored.
+
+### P3. Connect the tools and verify delivery
+
+- Follow the [extension pack plan](#the-extension-pack). Keep the CLI available to terminals, automation and writers without Manager. Update the blog's recommendations and `hugo-vscode` scaffold together. Preserve custom settings and tasks. Retire duplicate interactive tasks only after testing both routes.
+- Offer an optional deployment check for the pushed revision with links to the workflow and public page. Show queued, failed, deployed and verified separately. Verify the intended content or revision, since an old page can return HTTP 200. Treat unavailable evidence as unknown. Keep publishing usable offline and without provider credentials.
+- On a copy of the blog, compare the draft-enabled preview with the production build using the pinned theme submodule, Node dependencies, Hugo Extended and Git history. Check HTML, RSS, sitemap, search JSON, Markdown and agent outputs for premature exposure. Check redirects and the final canonical URL. Keep the build-only Standard.site manifest out of public assets.
+- Report Cloudflare deployment, Standard.site/Bluesky sync and Ping-O-Matic, WebSub and IndexNow notifications separately. Sync can fail after a successful deployment. Exercise missing credentials, stale records and the deletion safeguard with fixtures. Keep credentials and retries in the existing workflows. Offer the existing Lychee link check for a wider audit.
+- Leave Goodreads import in `hugo-import-books`. Refresh books, covers and Library after imports. Verify manual fields survive, an unchanged import leaves Library alone and a changed import updates its date. Never include imported files in a post commit.
+
+**Pass when** a simulated failed deploy is visible after a successful push, a failed social sync leaves a verified page marked live, and the editor still works with every optional extension disabled.
+
+### How to verify each release
+
+Keep fixed-clock tests for Chicago winter and summer, travel, midnight, leap days and year changes. Use small shared fixtures for the CLI and Manager, the real blog for read-only corpus tests, and temporary copies with local bare remotes for publishing. Exercise missing dependencies and a site without Git, scheduled builds or hugo-tools. Run both projects' unit tests, Manager's VS Code integration suite and the original cross-theme checks. Never publish a test post to the blog.
 
 ## Hugo does the work, with no setup
 
@@ -13,7 +87,7 @@
 - **If Hugo knows it, use Hugo's answer.** Never work it out again or ask for it.
 - **If Hugo doesn't, learn it from the newest pages.**
 - **If that's unclear, show a sensible guess where it's used,** such as an editable path when creating a page.
-- **Keep the machinery out of sight.** No server controls, status panels or list of Git changes. Publishing gets a page to the site without anyone thinking about Git.
+- **Keep the editor quiet.** Put the files and diff in the publishing confirmation. Offer planning and deployment details on demand.
 
 ## A week of blogging is the real test
 
@@ -44,7 +118,7 @@
 5. **A real preview.** The actual page, built by Hugo with the site's own theme, beside the editor.
 6. **Reusing images.** Old images can be found by sight or by the page they were used on.
 
-**Preview and browsing images come after 0.1.0.** Also not in it: bulk editing, multiple languages, theme management and any hosted service.
+Preview and image browsing are implemented. Bulk editing, multilingual support and remote preview remain later work.
 
 ## What it looks like
 
@@ -163,13 +237,7 @@ v Posts
 
 **When the guess is wrong, fix it where you see it.** **New** and **Publish** show the path before using it, and it can be edited. The next guess learns from the page that was just made, so there's nothing to save or configure. A clear path pattern showed up in 88% of the main sections studied.
 
-**There are only 3 settings,** and most people will never open them:
-
-- `hugoManager.hugoPath`, for when Hugo isn't on the `PATH`.
-- `hugoManager.frontMatter.fold`, to turn folding off.
-- `hugoManager.schedule.defaultTime`, for when the usual posting time isn't the one to start with.
-
-**A new setting needs a real site that can't work without it.**
+The current settings are `hugoManager.hugoPath`, `hugoManager.frontMatter.fold` and `hugoManager.schedule.defaultTime`. The roadmap adds optional preferences for scheduling and editorial checks. A site should still open without configuration.
 
 **Field types:** text, long text, number, yes/no, date, text list, taxonomy and image. Fields 1 level down, such as `cover.image`, can be edited too. Anything deeper is shown read-only with a link to its line in the file.
 
@@ -203,11 +271,11 @@ v Posts
 
 ### Publishing
 
-**Publish and Schedule do the whole job, all the way to the live site.** In WordPress that's 1 button. Here it's a file move, a commit and a push, and missing the push means the post never appears.
+**Publish and Schedule** prepare a page and offer to send it. A successful push starts the site's own deployment process when the branch and changed paths qualify.
 
-**1 confirmation shows everything:** the date and time, the final URL and anything worth fixing. The button says **Publish and Send**, or **Schedule and Send** if a date was picked. **Only on This Computer** is the other choice.
+One confirmation shows the date, time zone, final URL, files, outgoing commits and anything worth fixing. Offer **Publish and Send**, **Schedule and Send** or **Only on This Computer** as appropriate.
 
-1. Run the checks below. Only a missing title blocks publishing.
+1. Run the checks below. Require a title and any explicit site requirements. Stop on unsafe file changes or conflicting URLs.
 2. Work out the final date and path. If the file will move, show where and let it be edited. **Stop if anything is already there,** before changing anything.
 3. Save the document, so unsaved text is never lost.
 4. Set the date, or the chosen date for a scheduled post, in the field and format the site already uses.
@@ -228,15 +296,15 @@ v Posts
 
 #### Scheduling is optional
 
-**Publish is the main button and means now.** **Schedule** sits beside it and does nothing until it's pressed. There are no reminders, goals or empty days to fill, and nothing to turn off.
+**Publish** means now. **Schedule** opens the calendar. The optional week view stays out of the way until requested.
 
 **For people who do schedule:**
 
 - **It opens a calendar** showing what's already planned. Any date and time works.
 - **If recent posts follow regular days, the next free one is suggested.** With posts already set for Friday, 01 Jan and Monday, 04 Jan, it suggests Wednesday, 06 Jan at 08:00. Without a clear pattern, it suggests nothing and starts at tomorrow, 08:00. A setting changes the time it starts with.
-- **Changing a scheduled date** renames the file to match and updates links to it from other posts. Nothing is live yet, so there's no redirect to set up.
+- **Changing a scheduled date** renames the file to match and updates links to it from other posts. Check whether the old address has ever been public before deciding about a redirect.
 
-**Scheduling needs an honest message.** A scheduled post appears only when the site is next built after that date. The extension reads the build times from the site's GitHub workflows and shows when the post will really appear. chriswiegman.com builds at 14:00 UTC, so an 08:00 post appears around 08:00 in winter and 09:00 in summer. If it can't find a scheduled build, it says so the first time someone schedules. Only about 10% of the studied sites with a Hugo workflow have one.
+**Scheduling needs an honest message.** A scheduled post appears only when the site is next built after that date. The extension reads the build times from the site's GitHub workflows and estimates the next deployment. chriswiegman.com builds at 14:00 UTC, so an 08:00 post appears around 08:00 in winter and 09:00 in summer. If it can't find a scheduled build, it says so the first time someone schedules. Only about 10% of the studied sites with a Hugo workflow have one.
 
 #### Sending to the site
 
@@ -248,11 +316,11 @@ v Posts
 - **If other commits are waiting,** it says so, as they'd go along too.
 - **Edits to a published page** get an **Update** button that does the same.
 - **Pages outside a section** can also be updated with today's date, as a page like Now says when it last changed. It's a second button, so fixing a typo doesn't change the date.
-- **Drafts can be saved online** without publishing them. It skips the checks, as a draft doesn't have to be finished.
+- **Drafts can be saved online** without publishing them. Skip editorial requirements while retaining file and Git safety checks.
 - **A page that moved but wasn't sent** remembers where it was, so sending it later also removes the old file.
 - **Without Git or a remote,** the button isn't there.
 
-**The catch:** on chriswiegman.com, sending deploys the site. That's the point, but it's why the confirmation always shows first.
+On chriswiegman.com, a qualifying push to `main` triggers deployment. Show the expected effect before sending.
 
 ### Keeping old links working
 
@@ -262,7 +330,7 @@ v Posts
 - **Keep the current URL** is the default. For a title change, it writes the old slug to `slug`.
 - **Use the new URL** adds the old one to `aliases`, so Hugo redirects it.
 - **Dates count too.** Changing the year or month moves the page when they're in the URL. A slug can't fix that, so the choices are to use the new URL with an alias or cancel.
-- **Drafts and scheduled posts skip all of this,** as they aren't live. Links from the site's own posts are updated instead.
+- **For a page that has never been live,** repair internal links when its URL changes. Preserve any previously public address even after reverting to draft.
 
 The site's `permalinks` settings say which fields matter. Hugo's own list gives the current URL.
 
@@ -352,11 +420,13 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 
 - **Match the other extensions:** TypeScript, Mocha, ESLint, Changie, the same release workflow and a `CLAUDE.md`.
 - **1 difference:** this needs YAML and TOML parsers, so it also needs esbuild to bundle them.
-- **Reuse:** site detection and `hugo list all` parsing from Hugo Linker. Date, slug and publish checks from `hugo-tools`. Copy them for now, and share a package only if they start to drift.
+- **Reuse:** site detection and `hugo list all` parsing from Hugo Linker. Date, slug and publish checks from `hugo-tools`. Use shared fixtures to catch differences before extracting common code.
 - **Trusted workspaces only,** because it runs Hugo. The path to Hugo (`hugoManager.hugoPath`) is a user setting that a site can't change.
 - **The Details panel** follows the VS Code theme, works by keyboard and loads nothing from the internet. The preview loads whatever the site does.
 
-## Build it in 8 steps
+## Original milestones and acceptance tests
+
+These were the original build targets. Use them for regression and release checks. The [current roadmap](#what-to-build-next) supersedes the original sequencing.
 
 ### 0. Set up the project
 
@@ -447,7 +517,7 @@ The thumbnail grid, search, filters and inserting. Until then, image fields take
 
 Publish the extension pack.
 
-**After that,** in rough order: suggested related posts to link to, managing images (rename, delete and resize), managing tags and categories, multiple languages, preview scroll sync and remote preview.
+Multilingual support and Codespaces or SSH preview remain follow-up work.
 
 ### The road to 1.0
 
@@ -463,25 +533,17 @@ Publish the extension pack.
 
 A pack is only a Marketplace listing that installs other extensions, so each stays useful by itself.
 
-- **Hugo Manager**
-- **Hugo Linker** for internal links
-- **Hugo Image Importer** for dragging in images
-- **Markdown Word Counter**
-
-### What the other extensions need
-
-**The jobs above cross all 4 extensions, so 2 of the others need small changes:**
-
-| Extension | Change | Why |
+| Extension | Responsibility | Integration test |
 |---|---|---|
-| **Hugo Image Importer** | Accept pasted images | Screenshots are the quickest way to add an image, and it only handles drops today |
-| **Hugo Image Importer** | Put the cursor in the alt text after inserting | It leaves the alt text empty |
-| **Hugo Image Importer** | Offer its import as a command others can call | Folding hides the front matter people drop featured images on. The image field in Details needs to do it instead |
-| **Hugo Linker** | Rank posts and pages before other sections | Books would otherwise mix in with posts |
+| Hugo Manager | Own the site index, editorial workflow and searchable link picker | Expose a versioned, read-only index per site with change notifications |
+| Hugo Linker | Inline Markdown completion with posts and pages ranked first | Use Manager's index when available and fall back to its own Hugo process when standalone |
+| Hugo Image Importer | Paste, drop and a callable import command with an alt-text prompt | Share naming, bundle handling and destination logic with Details. Keep Manager's standalone picker |
+| Markdown Word Count | Prose and field statistics | Expose counts for Details and verify selection and session counts independently |
+| Code Spell Checker | Optional spelling help already recommended by the blog | Respect existing dictionaries and allow it to be disabled |
 
-These can ship at any time, as each is useful by itself. The import command is needed by step 3.
+Test the four first-party extensions alone and together. Check that a content change triggers one shared index refresh and a drop inserts one image. Coordinate image behavior with `hugo-pick-image`, which moves the original and refuses collisions. The editor copies and chooses a free name. Make that distinction visible, validate the destination before touching the original and never lose a source on failure.
 
-Kana stays out, as a CMS shouldn't pick someone's theme.
+Use Kana for visual testing alongside light and high-contrast themes. Keep theme choice, Changie and AI Usage Limits independent of the pack.
 
 ## Others already do some of this
 
@@ -494,14 +556,10 @@ Kana stays out, as a CMS shouldn't pick someone's theme.
 
 **Our angle:** Hugo only, no setup, real content types and a quiet editor.
 
-## Decisions to make
+## Design decisions
 
-| Question | Suggested answer |
-|---|---|
-| Should popular themes get presets? | No. Learn from content, as presets would need constant upkeep and cover few sites |
-| Should short notes be detected by word count, like `hugo-tools`? | No. Notes are a type someone picks |
-| Should publishing commit and push? | **Decided: yes,** for that page only and after 1 confirmation. Revisit after using it in step 4, so keep sending separate from publishing in the code. Without it, a scheduled post can sit on a laptop and never go out. There's still no Git view |
-| Should the preview update while typing or on save? | While typing, since that's how the Markdown preview works. On save is the fallback |
-| Should browsing images wait until after preview? | Yes. Preview helps with every page written, and typed paths with suggestions cover the gap. If reusing images is the bigger daily annoyance, swap steps 5 and 6, as neither depends on the other |
-
-**Next step:** set up the project in step 0, then build the prototype in step 1, which settles the biggest unknowns before anything depends on them.
+- Infer content conventions without theme presets. Keep Hugo authoritative for URLs.
+- Let writers choose a content type. Keep the CLI's optional short-note rule explicit where enabled.
+- Confirm sending separately from preparing a local page. Keep both choices in one card.
+- Preview unsaved text when possible and fall back to preview on save.
+- Keep editing usable without any sibling extension, remote service or dashboard.
