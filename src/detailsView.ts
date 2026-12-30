@@ -461,15 +461,17 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		const waits = backup === "local" || backup === "changed";
 		const isDraft = page ? page.status === "draft" : getField(data, ["draft"]) === true;
 		const status = !page && !isDraft ? "none" : page?.kind === "resource" ? "none" : isDraft ? "draft" : page!.status;
+		// Seeing the page online says more than any schedule
+		const isSeen = this.live?.file === file && this.live.rows.some((row) => row.label === "Page" && row.state === "ok");
 		const state: Omit<DetailsState, "edit"> = {
 			page: {
 				file,
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,
-				statusText: waitText(store, page) ?? pencilText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
+				statusText: (isSeen ? undefined : waitText(store, page)) ?? pencilText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
 				backup: describeBackup(backup, isDraft, store.remote?.host),
 				address: page?.url,
-				addressIsLive: page?.status === "published" && !store.waitOf(page),
+				addressIsLive: page?.status === "published" && (isSeen || !store.waitOf(page)),
 			},
 			fields: [],
 			checks: [],
@@ -673,7 +675,9 @@ function waitText(store: SiteStore, page: SitePage | undefined): string | undefi
 
 	if (!wait) return undefined;
 
-	return wait.until ? `Due, waiting for the build around ${timeIn(wait.until, store.zone)}` : "Due, waiting for the site to be built";
+	if (!wait.until) return "Due, waiting for the site to be built";
+
+	return wait.isLate ? `Due, but the build planned for ${timeIn(wait.until, store.zone)} can be hours late` : `Due, waiting for the build around ${timeIn(wait.until, store.zone)}`;
 }
 
 function pencilText(store: SiteStore, page: SitePage | undefined): string | undefined {

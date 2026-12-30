@@ -589,7 +589,7 @@ export class Publisher implements vscode.Disposable {
 		if (build) {
 			const { zone } = plan.store;
 
-			return [`The site is built on a schedule, so this should appear around ${namedDay(dayIn(build, zone))} at ${timeIn(build, zone)}.`];
+			return [`This appears with the build planned for ${namedDay(dayIn(build, zone))} at ${timeIn(build, zone)}. GitHub can start it hours late.`];
 		}
 
 		// Once is enough, as it's the same every time

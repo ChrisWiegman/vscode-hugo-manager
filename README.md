@@ -45,7 +45,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Nothing happens before you confirm.** The confirmation shows the date, the URL, where the file goes and every file that is sent, with its changes, along with anything worth fixing, such as an image that doesn't exist.
 - **Only your page is sent.** The extension commits the page and its images, then pushes to the branch you're on. Other changed files stay where they are. Commits you haven't pushed yet go along, and the confirmation lists them.
 - **Links follow a post that moves.** Pages that link to it are updated and sent along. If one of them holds other work you haven't sent, the extension stops and tells you.
-- **Scheduling suggests your next free day** if you post on regular days, and you can pick any date and time. A scheduled page appears when your site is next built after its date, so the site needs a scheduled build.
+- **Scheduling suggests your next free day** if you post on regular days, and you can pick any date and time. A scheduled page appears when your site is next built after its date, so the site needs a scheduled build. GitHub often starts those hours late, so a page can be due without being live.
 - **Pages can get today's date when you update them,** which suits a page that says when it last changed. **Update** alone leaves the date as it is.
 - **Check the Live Page** in the Details panel looks at your public site when you ask. It says whether the page has the text you sent, and separately how the build on GitHub went. An old page doesn't count, and what it can't find out is shown as unknown.
 - **Without a Git remote,** publishing changes the file and leaves the rest to you.

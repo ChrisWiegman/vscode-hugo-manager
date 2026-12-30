@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { Build, findBuilds, waitsForBuild } from "./builds";
+import { Build, findBuilds, Wait, waitsForBuild } from "./builds";
 import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conventions";
 import { localZone } from "./dates";
 import { findRhythm, Rhythm, withDays } from "./publish";
@@ -93,8 +93,8 @@ export class SiteStore implements vscode.Disposable {
 		return isDirty || this.unsent.has(file) ? "changed" : "saved";
 	}
 
-	/** Set when the date of a page has passed but nothing has built the site since. */
-	waitOf(page: SitePage | undefined): { until?: Date } | undefined {
+	/** Set when the date of a page has passed but nothing is known to have built the site since. */
+	waitOf(page: SitePage | undefined): Wait | undefined {
 		if (!this.remote || page?.status !== "published" || !page.publishDate || this.unsent.has(page.file)) return undefined;
 
 		return waitsForBuild(this.builds, new Date(page.publishDate), this.sentAt, new Date());

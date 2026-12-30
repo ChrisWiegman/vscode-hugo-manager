@@ -42,6 +42,15 @@ function cronField(field: string, min: number, max: number): Set<number> {
 	return values;
 }
 
+/** Scheduled workflows on GitHub have started more than 9 hours late. */
+const MAX_DELAY_MS = 12 * 60 * 60_000;
+
+export interface Wait {
+	until?: Date;
+	/** Whether the build should have started by now. */
+	isLate: boolean;
+}
+
 /** The next time a schedule runs. */
 export function nextRun({ cron, zone }: Schedule, after: Date): Date | undefined {
 	const fields = cron.trim().split(/\s+/);
@@ -166,13 +175,15 @@ export function startsBuild(builds: Build[], branch: string, files: string[]): b
 }
 
 /**
- * Whether a page whose date has passed still waits for a build. The site last changed when something was
- * sent, or at a scheduled build after that.
+ * Whether a page whose date has passed can still be waiting for a build. The site last changed when
+ * something was sent, or at a scheduled build after that. GitHub starts those whenever it has room.
  */
-export function waitsForBuild(builds: Build[], publishDate: Date, lastSent: Date | undefined, now: Date): { until?: Date } | undefined {
+export function waitsForBuild(builds: Build[], publishDate: Date, lastSent: Date | undefined, now: Date): Wait | undefined {
 	if (!lastSent || publishDate > now || publishDate <= lastSent) return undefined;
 
 	const until = nextBuild(builds, publishDate);
 
-	return until && until <= now ? undefined : { until };
+	if (!until || until > now) return { until, isLate: false };
+
+	return now.getTime() - until.getTime() < MAX_DELAY_MS ? { until, isLate: true } : undefined;
 }

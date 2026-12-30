@@ -72,10 +72,12 @@ describe("builds", () => {
 		const builds = [{ file: "deploy.yml", schedules: [{ cron: "0 14 * * *", zone: "UTC" }] }];
 		const waits = (publish: string, sent: string, now: string, from = builds) => waitsForBuild(from, new Date(publish), new Date(sent), new Date(now));
 
-		assert.deepStrictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-01-04T13:30:00Z"), { until: new Date("2027-01-04T14:00:00Z") });
-		assert.strictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-01-04T14:30:00Z"), undefined);
+		assert.deepStrictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-01-04T13:30:00Z"), { until: new Date("2027-01-04T14:00:00Z"), isLate: false });
+		// GitHub can start it hours late, so a time that passed proves nothing
+		assert.deepStrictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-01-04T23:30:00Z"), { until: new Date("2027-01-04T14:00:00Z"), isLate: true });
+		assert.strictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-01-05T02:30:00Z"), undefined);
 		assert.strictEqual(waits("2027-01-04T13:00:00Z", "2027-01-04T13:10:00Z", "2027-01-04T13:30:00Z"), undefined);
-		assert.deepStrictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-02-04T13:30:00Z", []), { until: undefined });
+		assert.deepStrictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-02-04T13:30:00Z", []), { until: undefined, isLate: false });
 		assert.strictEqual(waitsForBuild(builds, new Date(0), undefined, new Date()), undefined);
 	});
 });
