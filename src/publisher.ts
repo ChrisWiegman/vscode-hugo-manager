@@ -6,7 +6,7 @@ import { Addresses } from "./addresses";
 import { addDays, dayIn, isDay, isTime, localZone, longDay, namedDay, shortDay, timeIn } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { Data, EditError, getField, readFrontMatter } from "./frontMatter";
-import { imageReferences, isExternal, resolveImage } from "./images";
+import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
 import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
@@ -61,6 +61,8 @@ interface Result {
 	links: LinkChange[];
 	/** Links that were updated earlier and still have to be sent along. */
 	pending: PendingLink[];
+	/** Changed images that other pages use too, which stay here. */
+	heldImages: Set<string>;
 	checks: Check[];
 	notes: string[];
 	title: string;
@@ -283,6 +285,10 @@ export class Publisher implements vscode.Disposable {
 			checks.unshift({ message: `“${other}” links to this page and has other changes that weren't sent. Send or undo those first, so they don't go along.`, blocks: true });
 		}
 
+		const heldImages = await this.sharedImages(store, file, text);
+
+		for (const image of heldImages) notes.push(`${path.basename(image)} was changed and other pages use it too, so it isn't sent. Use Source Control to send it.`);
+
 		if (mode === "revert") notes.push("Links to this page stop working once the site is next built.");
 
 		if (mode === "save" && await this.isOnline(store, source)) notes.push("The site has a version of this page that isn't a draft. Saving this one takes it off the site.");
@@ -299,7 +305,7 @@ export class Publisher implements vscode.Disposable {
 			}
 		}
 
-		return { source, to, date, change, changeWithToday, address, links, pending, checks, notes, title };
+		return { source, to, date, change, changeWithToday, address, links, pending, heldImages, checks, notes, title };
 	}
 
 	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */
@@ -417,6 +423,22 @@ export class Publisher implements vscode.Disposable {
 		return found;
 	}
 
+	/** Images of this page with changes that would also show up on other pages. */
+	private async sharedImages(store: SiteStore, file: string, text: string): Promise<Set<string>> {
+		if (!store.remote) return new Set();
+
+		const matter = readFrontMatter(text);
+		const own = bundleDir(file);
+		const images = imagesOf(store, file, matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {}).filter((image) => !own || !isInside(own, image));
+		const changed = [...await changedFiles(store.remote, images)].filter(([, { isNew }]) => !isNew).map(([image]) => image);
+
+		if (changed.length === 0) return new Set();
+
+		const others = new Set(store.pages.filter((page) => page.file !== file && page.status !== "draft").flatMap((page) => imagesOf(store, page.file, page.body, page.data)));
+
+		return new Set(changed.filter((image) => others.has(image)));
+	}
+
 	private buildNotes(plan: Plan, date: Date): string[] {
 		if (date <= new Date()) return ["This date has passed, so the page goes live right away."];
 
@@ -495,7 +517,7 @@ export class Publisher implements vscode.Disposable {
 
 		const text = await fs.promises.readFile(target, "utf8");
 		const matter = readFrontMatter(text);
-		const images = imagesOf(store, target, matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {});
+		const images = imagesOf(store, target, matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {}).filter((image) => !result.heldImages.has(image));
 		const linked = (this.allLinks(store)[result.to] ?? []).map((link) => path.join(store.root, link.source));
 		// Something new can be in the old place by now, which isn't part of this page
 		const before = this.movedFrom(store, result.to)

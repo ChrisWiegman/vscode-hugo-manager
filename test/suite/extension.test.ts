@@ -285,6 +285,26 @@ suite("Extension", () => {
 		write(links, updated);
 	});
 
+	test("leaves a changed image that other pages use", async () => {
+		const image = "assets/shared.png";
+		const other = "content/about.md";
+
+		write(image, "1");
+		write(other, `${read(other)}\n![Desk](/shared.png)\n`);
+		git("add", image, other);
+		git("commit", "--quiet", "-m", "Image");
+		git("push", "--quiet");
+		write(image, "2");
+		write("assets/new.png", "1");
+		write(placeOf(first), `${read(placeOf(first))}\n![Desk](/shared.png)\n![New](/new.png)\n`);
+		await until(() => active().document.getText().includes("new.png"), "reload");
+		await api.sites.current!.refresh();
+		await run("update");
+		assert.match(api.publisher.cardFor(active().document.uri.fsPath)!.notes.join(" "), /shared\.png was changed/);
+		await api.publisher.confirm("send");
+		assert.deepStrictEqual(lastSent(), ["A\tassets/new.png", `M\t${placeOf(first)}`]);
+	});
+
 	test("starts 2 drafts in the same second as 2 files", async () => {
 		await run("new");
 
