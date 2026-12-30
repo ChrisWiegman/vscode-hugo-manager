@@ -7,6 +7,7 @@ import { findPage, linkToPage } from "./findPage";
 import { FrontMatterFold } from "./fold";
 import { ImagePaste, imageSnippet, importImage } from "./importImage";
 import { ImageBrowser, ImageRequest } from "./imageBrowser";
+import { LinkCheck } from "./linkCheck";
 import { CardMode } from "./messages";
 import { newOther, newPost } from "./newPage";
 import { cleanUp } from "./overlay";
@@ -45,6 +46,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 	});
 	const preview = new Preview(context.extensionUri, sites, log);
 	const imagePaste = new ImagePaste(sites);
+	const links = new LinkCheck();
 	const images = new ImageBrowser(context.extensionUri, sites);
 
 	const register = <T extends unknown[]>(name: string, run: (...args: T) => unknown): vscode.Disposable =>
@@ -88,6 +90,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 		plan,
 		preview,
 		images,
+		links,
 		imagePaste.register(),
 		register("find", () => withSite(findPage)),
 		register("linkToPage", () => {
@@ -105,6 +108,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 		register("unskipDay", (target?: unknown) => plan.skip(target, false)),
 		register("releaseDay", (target?: unknown) => plan.release(target)),
 		register("renameTerm", () => withSite(renameTermEverywhere)),
+		register("checkLinks", () => withSite((store) => links.check(store))),
 		register("pin", (target?: Parameters<ContentTree["pin"]>[0]) => tree.pin(target, true)),
 		register("unpin", (target?: Parameters<ContentTree["pin"]>[0]) => tree.pin(target, false)),
 		register("showDetails", () => details.show()),

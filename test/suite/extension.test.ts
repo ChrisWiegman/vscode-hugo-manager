@@ -678,6 +678,46 @@ suite("Extension", () => {
 		await site.refresh();
 	});
 
+	test("lists broken links to other sites until they're fixed", async function() {
+		// A script can't stand in for Lychee on Windows
+		if (process.platform === "win32") this.skip();
+
+		const file = path.join(root, "content/about.md");
+		const original = fs.readFileSync(file, "utf8");
+		const url = "https://gone.example/page";
+		const bin = path.join(root, "node_modules/.bin");
+		const found = (): vscode.Diagnostic[] => vscode.languages.getDiagnostics(vscode.Uri.file(file)).filter((item) => item.source === "Hugo Manager");
+
+		fs.mkdirSync(bin, { recursive: true });
+		fs.writeFileSync(path.join(bin, "lychee"), `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const fs = require("fs");
+const line = fs.readFileSync("content/about.md", "utf8").split("\\n").findIndex((text) => text.includes("${url}")) + 1;
+const link = (address) => ({ url: address, status: { text: "Rejected status code: 404 Not Found", code: 404 }, span: { line, column: 1 } });
+fs.writeFileSync(args[args.indexOf("--output") + 1], JSON.stringify({ error_map: { "content/about.md": [link("${url}"), link("https://example.com/internal/")] } }));
+process.exitCode = 2;
+`, { mode: 0o755 });
+
+		try {
+			fs.writeFileSync(file, `${original}[Gone](${url})\n`);
+			await vscode.window.showTextDocument(vscode.Uri.file(file));
+			await until(() => active().document.getText().includes(url), "text from disk");
+			await run("checkLinks");
+			assert.deepStrictEqual(found().map((item) => [item.message, active().document.getText(item.range)]), [["This link may be broken: the site answered with 404", url]]);
+
+			const { line } = found()[0].range.start;
+
+			await active().edit((edit) => edit.insert(new vscode.Position(line, 0), "Above\n"));
+			await until(() => found()[0]?.range.start.line === line + 1, "problem moved along");
+			await active().edit((edit) => edit.delete(active().document.lineAt(line + 1).range));
+			await until(() => found().length === 0, "problem gone");
+		} finally {
+			await vscode.commands.executeCommand("workbench.action.files.revert");
+			fs.writeFileSync(file, original);
+			fs.rmSync(path.join(root, "node_modules"), { recursive: true });
+		}
+	});
+
 	test("keeps pinned pages at the top", async () => {
 		const page = api.sites.current!.pageFor(path.join(root, "content/about.md"))!;
 		const labels = (): string[] => api.tree.getChildren().map((node) => api.tree.getTreeItem(node).label as string);

@@ -48,6 +48,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Scheduling suggests your next free day** if you post on regular days, and you can pick any date and time. A scheduled page appears when your site is next built after its date, so the site needs a scheduled build. GitHub often starts those hours late, so a page can be due without being live.
 - **Pages can get today's date when you update them,** which suits a page that says when it last changed. **Update** alone leaves the date as it is.
 - **Check the Live Page** in the Details panel looks at your public site when you ask. It says whether the page has the text you sent, and separately how the build on GitHub went. When a workflow gives a warning a title, such as `::warning title=IndexNow::It didn't answer`, that shows on a line of its own. An old page doesn't count, and what it can't find out is shown as unknown.
+- **Check Links to Other Sites** in the **…** menu of the content list tries every link on your site that leads elsewhere, and puts the broken ones in the Problems view. It needs [Lychee](https://lychee.cli.rs/guides/getting-started/), uses the site's `lychee.toml` if there is one and only runs when you ask.
 - **Without a Git remote,** publishing changes the file and leaves the rest to you.
 
 ## Planning
@@ -63,6 +64,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 
 - **[Hugo](https://gohugo.io/installation/)**, installed locally.
 - **Git**, with a branch that tracks a remote, to send pages to your site.
+- **[Lychee](https://lychee.cli.rs/guides/getting-started/)**, only to check links to other sites.
 - **A trusted workspace**, because the extension runs Hugo and Git in your site folder.
 
 ## Configuration

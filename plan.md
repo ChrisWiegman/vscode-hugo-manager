@@ -46,8 +46,7 @@ As of 30 Dec, 2026, only Hugo Manager is waiting for a release:
 ### Content to fix on the blog
 
 - The 04 Jan post needs a `description`. That one is for Chris to write.
-- The 2020 NextDNS post links to `/2020/04/how-and-why-to-setup-nextdns-for-your-home/private`, which doesn't exist.
-- The 2019 Samsung Chromebook 3 post has links `[1]` and `[2]` without addresses, so the brackets show on the page.
+- The 2019 Samsung Chromebook 3 post links to `[1]`, which has no address, so the brackets show on the page. It was `https://amzn.to/2Sxk90A` until it was removed with other broken links.
 
 ### A publishing week to test
 
@@ -138,11 +137,12 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 - **Redirects work.** In a build of the blog on 30 Dec, 2026, all 14 rules led somewhere, none hid a page and none led to another redirect.
 - **Each service is reported apart.** The live check shows every warning a workflow gave a title, so a failed Standard.site sync shows up next to a page that is live.
 
+- **Links to other sites can be checked.** A command runs Lychee over the whole site when asked and lists the broken ones in the Problems view, each at its line.
+
 **What's left:**
 
 - **The pack** and everything that waits for a [release](#what-to-build-next). Keep custom settings and tasks, and retire duplicate tasks only after testing both routes.
 - **Merge the blog's `notification-warnings` branch.** It's only on this computer. It gives Ping-O-Matic, WebSub and IndexNow a warning each when they fail, and tests the Standard.site sync without credentials, with stale records, against the deletion safeguard and with the server down.
-- **Offer the Lychee link check** for a wider audit.
 
 **Pass when** a simulated failed deploy is visible after a successful push, a failed social sync leaves a verified page marked live and the editor still works with every optional extension disabled.
 
@@ -489,6 +489,7 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 | `types` | Combine Hugo's answers with what the newest pages show | No |
 | `publish` | Run the checks, work out dates, free days and paths | No |
 | `send` | Commit 1 page with its images and push | No |
+| `outsideLinks` | Run Lychee and read what it found | No |
 | `live` | Compare the public page with what was sent and read the build | No |
 | `builds` | Read when and why the site is built | No |
 | `conventions` | Read `.hugo-tools.json` and pick the time zone | No |
@@ -509,6 +510,7 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 | `publisher` | The confirmation, and undoing what fails | Yes |
 | `importImage` | Paste, drop and pick images | Yes |
 | `changeImage` | Rename and replace images | Yes |
+| `linkCheck` | List broken links to other sites | Yes |
 | `api` | Pages other extensions can read | Yes |
 | `fold` | Fold, dim and toggle front matter | Yes |
 | `preview` | Run `hugo server` and show the current page (a webview) | Yes |

@@ -254,6 +254,11 @@
 				"category": "Hugo Manager"
 			},
 			{
+				"command": "hugoManager.checkLinks",
+				"title": "Check Links to Other Sites",
+				"category": "Hugo Manager"
+			},
+			{
 				"command": "hugoManager.pin",
 				"title": "Pin to the Top",
 				"category": "Hugo Manager"
@@ -454,6 +459,10 @@
 					"when": "hugoManager.hasSite"
 				},
 				{
+					"command": "hugoManager.checkLinks",
+					"when": "hugoManager.hasSite"
+				},
+				{
 					"command": "hugoManager.pin",
 					"when": "hugoManager.isContent"
 				},
@@ -487,6 +496,11 @@
 					"command": "hugoManager.renameTerm",
 					"when": "view == hugoManager.content",
 					"group": "2_terms"
+				},
+				{
+					"command": "hugoManager.checkLinks",
+					"when": "view == hugoManager.content",
+					"group": "3_links"
 				}
 			],
 			"view/item/context": [
