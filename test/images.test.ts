@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { imageReferences, listImages, markdownImage } from "../src/images";
+import { imageReferences, importFolder, listImages, markdownImage } from "../src/images";
 import { makeConfig, makePage, tempDir, write } from "./helpers";
 
 describe("imageReferences", () => {
@@ -14,6 +14,17 @@ describe("imageReferences", () => {
 		assert.deepStrictEqual(found.map((image) => image.path), ["/a.png", "b c.png", "/w s.png", "c.png", "d.jpg", "e.png", "f.webp"].filter((name) => name));
 		assert.strictEqual(found.find((image) => image.path === "d.jpg")?.alt, "Dee");
 		assert.strictEqual(found.find((image) => image.path === "c.png")?.checkAlt, false);
+	});
+});
+
+describe("importFolder", () => {
+	it("follows the setting, but never out of the site", () => {
+		assert.strictEqual(importFolder("/site", "assets/images"), "assets/images");
+		assert.strictEqual(importFolder("/site", "./static\\img/"), "static/img");
+		assert.strictEqual(importFolder("/site", "/assets/x/../images"), "assets/images");
+		assert.strictEqual(importFolder("/site", ""), "");
+		assert.throws(() => importFolder("/site", "../elsewhere"), /outside the site/);
+		assert.throws(() => importFolder("/site", "assets/../../site-2"), /outside the site/);
 	});
 });
 

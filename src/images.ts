@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { Data } from "./frontMatter";
 import { fold } from "./search";
-import { displayTitle, isBundleFile, SiteConfig, SitePage, toPosix } from "./site";
+import { displayTitle, isBundleFile, isInside, SiteConfig, SitePage, toPosix } from "./site";
 
 const IMAGE_FILE = /\.(?:jpe?g|png|webp|gif|avif|svg)$/i;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -113,6 +113,15 @@ export function resolveImage(reference: string, pageFile: string, root: string, 
 	];
 
 	return candidates.find((file) => fs.existsSync(file) && fs.statSync(file).isFile());
+}
+
+/** The folder for new images from the settings of Hugo Image Importer, which has to be part of the site. */
+export function importFolder(root: string, setting: string): string {
+	const folder = path.posix.normalize(setting.replace(/\\/g, "/").replace(/^\.?\/+/, "")).replace(/\/+$/, "");
+
+	if (!isInside(root, path.join(root, folder))) throw new Error(`The image folder in the settings is outside the site: ${setting}`);
+
+	return folder === "." ? "" : folder;
 }
 
 async function filesIn(dir: string): Promise<string[]> {
