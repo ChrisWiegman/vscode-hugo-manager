@@ -7,6 +7,7 @@ import { listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageState, ToDetails } from "./messages";
 import { Publisher, saveLabel } from "./publisher";
+import { SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
 import { ContentType, detectFields, emptyUsualFields, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
@@ -423,10 +424,10 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				file,
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,
-				statusText: statusText(status, page?.publishDate ?? page?.date, store.zone),
+				statusText: waitText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
 				backup: describeBackup(backup, isDraft, store.remote?.host),
 				address: page?.url,
-				addressIsLive: page?.status === "published",
+				addressIsLive: page?.status === "published" && !store.waitOf(page),
 			},
 			fields: [],
 			missing: [],
@@ -538,6 +539,15 @@ function dateText(store: SiteStore, file: string, current: unknown, input: strin
 	const example = typeof current === "string" && current ? current : store.typeFor(file)?.dateExample;
 
 	return new DateText(formatLike(example, dateIn(day, time, store.zone), store.config?.timeZone, store.zone));
+}
+
+/** A date that has passed doesn't mean the site was built since. */
+function waitText(store: SiteStore, page: SitePage | undefined): string | undefined {
+	const wait = store.waitOf(page);
+
+	if (!wait) return undefined;
+
+	return wait.until ? `Due, waiting for the build around ${timeIn(wait.until, store.zone)}` : "Due, waiting for the site to be built";
 }
 
 function statusText(status: string, date: string | undefined, zone: string): string {

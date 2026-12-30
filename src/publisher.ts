@@ -3,13 +3,14 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Addresses } from "./addresses";
+import { nextBuild } from "./builds";
 import { addDays, clockProblem, dayIn, isDay, isTime, longDay, namedDay, shortDay, timeIn, zoneName } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { Data, EditError, getField, readFrontMatter } from "./frontMatter";
 import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, defaultTime, draftText, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
+import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
@@ -451,7 +452,7 @@ export class Publisher implements vscode.Disposable {
 	private buildNotes(plan: Plan, date: Date): string[] {
 		if (date <= new Date()) return ["This date has passed, so the page goes live right away."];
 
-		const build = nextBuild(plan.store.schedules, date);
+		const build = nextBuild(plan.store.builds, date);
 
 		if (build) {
 			const { zone } = plan.store;
@@ -574,7 +575,8 @@ export class Publisher implements vscode.Disposable {
 		const { zone } = store;
 		const when = `${namedDay(dayIn(result.date, zone))} at ${timeIn(result.date, zone)}`;
 		const done = {
-			publish: "Published",
+			// A push doesn't mean the site was built
+			publish: sent ? "Sent. It appears once the site is built" : "Published",
 			schedule: `Scheduled for ${when}`,
 			update: "Updated",
 			send: "Sent",

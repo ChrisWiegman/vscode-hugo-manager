@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import { readFrontMatter } from "../src/frontMatter";
-import { buildSchedules, checkPage, defaultTime, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, previewText, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
+import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, post, tempDir, write } from "./helpers";
 
@@ -111,34 +111,6 @@ describe("today's date", () => {
 		assert.strictEqual(update(""), undefined);
 		assert.strictEqual(update("2026-12-30T00:00:00+00:00"), undefined);
 		assert.strictEqual(update("2026-12-30T08:00:00-06:00"), undefined);
-	});
-});
-
-describe("scheduled builds", () => {
-	it("finds the next run", () => {
-		const next = (cron: string, after: string) => nextRun(cron, new Date(after))?.toISOString().slice(0, 16);
-
-		assert.strictEqual(next("0 14 * * *", "2027-01-04T14:00:00Z"), "2027-01-04T14:00");
-		assert.strictEqual(next("0 14 * * *", "2027-01-04T14:01:00Z"), "2027-01-05T14:00");
-		assert.strictEqual(next("*/15 * * * *", "2027-01-04T14:01:00Z"), "2027-01-04T14:15");
-		assert.strictEqual(next("30 6 * * MON,fri", "2027-01-05T00:00:00Z"), "2027-01-08T06:30");
-		assert.strictEqual(next("0 0 1 */2 *", "2027-01-05T00:00:00Z"), "2027-03-01T00:00");
-		assert.strictEqual(next("nonsense", "2027-01-05T00:00:00Z"), undefined);
-	});
-
-	it("uses only workflows that put the site online", () => {
-		const root = tempDir();
-
-		write(root, {
-			".github/workflows/deploy.yml": "on:\n  schedule:\n    - cron: \"0 14 * * *\"\njobs:\n  a:\n    steps:\n      - name: Build Hugo site\n      - run: npx wrangler deploy\n",
-			".github/workflows/tags.yml": "on:\n  schedule:\n    - cron: \"0 0 * * 6\"\njobs:\n  a:\n    steps:\n      - run: npx hugo-extract-tags\n",
-			".github/workflows/off.yml": "# - cron: \"5 5 * * *\"\nrun: hugo && deploy\n",
-		});
-
-		assert.deepStrictEqual(buildSchedules(root), ["0 14 * * *"]);
-		assert.strictEqual(nextBuild(buildSchedules(root), new Date("2027-01-04T14:00:00Z"))?.getUTCHours(), 14);
-		assert.strictEqual(nextBuild([], new Date()), undefined);
-		fs.rmSync(root, { recursive: true });
 	});
 });
 

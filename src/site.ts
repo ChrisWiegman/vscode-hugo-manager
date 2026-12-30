@@ -196,6 +196,17 @@ export function statusOf(page: Pick<Page, "draft" | "publishDate" | "expiryDate"
 	return page.publishDate && new Date(page.publishDate) > now ? "scheduled" : "published";
 }
 
+/** When the status of a page changes next without anything being edited. */
+export function nextStatusChange(pages: Pick<Page, "draft" | "publishDate" | "expiryDate">[], now: Date): Date | undefined {
+	const times = pages
+		.filter((page) => !page.draft)
+		.flatMap((page) => [page.publishDate, page.expiryDate])
+		.map((date) => date ? Date.parse(date) : NaN)
+		.filter((time) => time > now.getTime());
+
+	return times.length > 0 ? new Date(times.reduce((a, b) => Math.min(a, b))) : undefined;
+}
+
 /** Reads the output of `hugo list all`. */
 export function parseList(csv: string, now = new Date()): Page[] {
 	const start = csv.search(/^path,/m);

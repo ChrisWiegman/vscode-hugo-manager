@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { displayTitle, findSiteRoot, hugoEnv, hugoMessage, parseConfig, parseCsv, parseList, readPages } from "../src/site";
+import { displayTitle, findSiteRoot, hugoEnv, hugoMessage, nextStatusChange, parseConfig, parseCsv, parseList, readPages } from "../src/site";
 import { makeConfig, NOW, tempDir, write } from "./helpers";
 
 const HEADER = "path,slug,title,date,expiryDate,publishDate,draft,permalink,kind,section";
@@ -142,5 +142,19 @@ describe("hugoMessage", () => {
 		const message = "ERROR assemble: failed to create page from pageMetaSource /posts/a: \"/tmp/x/content/posts/a.md:15:117\": failed to extract shortcode: template for shortcode \"nosuch\" not found";
 
 		assert.strictEqual(hugoMessage(message), "a.md, line 15: failed to extract shortcode: template for shortcode \"nosuch\" not found");
+	});
+});
+
+describe("nextStatusChange", () => {
+	it("finds the next page to go live or expire", () => {
+		const now = new Date("2026-12-30T16:00:00Z");
+		const pages = [
+			{ draft: false, publishDate: "2027-01-04T14:00:00Z" },
+			{ draft: false, publishDate: "2026-12-01T14:00:00Z", expiryDate: "2027-01-01T14:00:00Z" },
+			{ draft: true, publishDate: "2026-12-31T14:00:00Z" },
+		];
+
+		assert.strictEqual(nextStatusChange(pages, now)?.toISOString(), "2027-01-01T14:00:00.000Z");
+		assert.strictEqual(nextStatusChange([{ draft: false }], now), undefined);
 	});
 });

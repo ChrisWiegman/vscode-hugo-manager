@@ -144,6 +144,13 @@ async function textAt(remote: Remote, file: string, revision: string): Promise<s
 	}
 }
 
+/** When the site was last changed, as far as this computer knows. */
+export async function lastSent(remote: Remote): Promise<Date | undefined> {
+	const text = (await git(remote.top, ["log", "-1", "--format=%cI", remote.upstream])).trim();
+
+	return text ? new Date(text) : undefined;
+}
+
 /** Subjects of commits that are waiting and would go along. */
 export async function waitingCommits(remote: Remote): Promise<string[]> {
 	return (await git(remote.top, ["log", "--format=%s", `${remote.upstream}..HEAD`])).split("\n").filter(Boolean);

@@ -1,16 +1,18 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { Build, findBuilds, waitsForBuild } from "./builds";
 import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conventions";
 import { localZone } from "./dates";
-import { buildSchedules, findRhythm, Rhythm, withDays } from "./publish";
+import { findRhythm, Rhythm, withDays } from "./publish";
 import { SearchIndex } from "./search";
-import { findRemote, onlineFiles, Remote, unsentFiles } from "./send";
-import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
+import { findRemote, lastSent, onlineFiles, Remote, unsentFiles } from "./send";
+import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, nextStatusChange, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
 import { ContentType, detectTypes, typeOfSource } from "./types";
 
 const CONTENT = "**/*.{md,markdown,html,adoc,org,rst}";
 const RELOAD_DELAY_MS = 250;
 const STALE_MS = 10 * 60_000;
+const MAX_WAIT_MS = 24 * 24 * 60 * 60_000;
 
 /** Only on this computer, changed since it was sent, or sent as it is. */
 export type Backup = "local" | "changed" | "saved";
@@ -25,7 +27,7 @@ export class SiteStore implements vscode.Disposable {
 	pages: SitePage[] = [];
 	types: ContentType[] = [];
 	index = new SearchIndex([], "", "");
-	schedules: string[] = [];
+	builds: Build[] = [];
 	remote?: Remote;
 	conventions?: Conventions;
 	unsent = new Set<string>();
@@ -43,6 +45,10 @@ export class SiteStore implements vscode.Disposable {
 	private timer?: NodeJS.Timeout;
 	private gitTimer?: NodeJS.Timeout;
 	private loadedAt = 0;
+	private sentAt?: Date;
+	/** When something is published or expires next. */
+	private nextChange?: Date;
+	private changeTimer?: NodeJS.Timeout;
 	private watchesGit = false;
 
 	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel) {
@@ -51,14 +57,17 @@ export class SiteStore implements vscode.Disposable {
 		this.watch(CONVENTIONS_FILE, () => this.schedule(true));
 		this.watch("{config,archetypes,.github}/**", () => this.schedule(true));
 		this.disposables.push(vscode.window.onDidChangeWindowState((state) => {
-			// Scheduled pages go live by themselves
-			if (state.focused && this.loadedAt && Date.now() - this.loadedAt > STALE_MS) this.schedule();
+			if (!state.focused || !this.loadedAt) return;
+
+			// Timers stand still while the computer sleeps, so scheduled pages can have gone live since
+			if (Date.now() - this.loadedAt > STALE_MS || (this.nextChange && this.nextChange.getTime() <= Date.now())) this.schedule();
 		}));
 	}
 
 	dispose(): void {
 		clearTimeout(this.timer);
 		clearTimeout(this.gitTimer);
+		clearTimeout(this.changeTimer);
 		vscode.Disposable.from(...this.disposables).dispose();
 	}
 
@@ -79,6 +88,13 @@ export class SiteStore implements vscode.Disposable {
 		if (!this.online.has(file)) return "local";
 
 		return isDirty || this.unsent.has(file) ? "changed" : "saved";
+	}
+
+	/** Set when the date of a page has passed but nothing has built the site since. */
+	waitOf(page: SitePage | undefined): { until?: Date } | undefined {
+		if (!this.remote || page?.status !== "published" || !page.publishDate || this.unsent.has(page.file)) return undefined;
+
+		return waitsForBuild(this.builds, new Date(page.publishDate), this.sentAt, new Date());
 	}
 
 	setting(name: string): unknown {
@@ -173,9 +189,10 @@ export class SiteStore implements vscode.Disposable {
 			this.index = new SearchIndex(pages, this.mainType?.section ?? "", config.baseUrl);
 			this.error = undefined;
 			this.loadedAt = Date.now();
+			this.waitForChange();
 
 			if (withConfig) {
-				this.schedules = buildSchedules(this.root);
+				this.builds = findBuilds(this.root);
 				this.conventions = readConventions(this.root);
 
 				if (this.conventions?.problem) this.log.warn(this.conventions.problem);
@@ -195,6 +212,18 @@ export class SiteStore implements vscode.Disposable {
 		this.changed.fire();
 	}
 
+	private waitForChange(): void {
+		clearTimeout(this.changeTimer);
+		this.nextChange = nextStatusChange(this.pages, new Date());
+
+		if (!this.nextChange) return;
+
+		// A timer can't wait longer than 24 days
+		const wait = this.nextChange.getTime() - Date.now();
+
+		if (wait < MAX_WAIT_MS) this.changeTimer = setTimeout(() => this.schedule(), wait + 1000);
+	}
+
 	private async readUnsent(): Promise<void> {
 		if (!this.remote || !this.config) {
 			this.unsent = new Set();
@@ -206,7 +235,7 @@ export class SiteStore implements vscode.Disposable {
 		try {
 			const dir = path.join(this.root, this.config.contentDir);
 
-			[this.unsent, this.online] = await Promise.all([unsentFiles(this.remote, dir), onlineFiles(this.remote, dir)]);
+			[this.unsent, this.online, this.sentAt] = await Promise.all([unsentFiles(this.remote, dir), onlineFiles(this.remote, dir), lastSent(this.remote)]);
 		} catch (err) {
 			this.log.warn(`Could not compare with the remote: ${err instanceof Error ? err.message : String(err)}`);
 		}
