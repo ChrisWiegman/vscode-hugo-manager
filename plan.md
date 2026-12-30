@@ -22,11 +22,13 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 
 ### P0. Make every publish safe and predictable
 
-**Done.** Everything below is built, apart from these:
+**Built, but not fully proven.** What's left:
 
-- The blank `description` on the 04 Jan post is left for Chris to write.
-- Nothing in the blog, hugo-tools or the theme is pushed or released yet. The blog uses the CLI and theme fixes after their next releases.
-- The 2 weeks of publishing on a disposable remote is still to do.
+- The 2 weeks of publishing on a disposable remote. The integration tests cover single cases on a throwaway site.
+- The changed GitHub workflows haven't run on GitHub. Only the shell steps of the publish workflow were run, on this computer.
+- The CLI and Manager only share examples for file names. Drafts, placeholders and dates each have their own tests.
+- The blank `description` on the 04 Jan post is for Chris to write.
+- Nothing is pushed or released in any repository. The blog uses the CLI and theme fixes after their next releases.
 
 **Manager owns the confirmation and recovery.**
 
@@ -55,6 +57,8 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 
 ### P1. Plan the week and catch unfinished work
 
+**Built.** The 1 MiB cover check moved to the card in the preview, which measures the image the theme really shares. What's left is using a reservation across a restart by hand.
+
 - Add an optional **Publishing** view showing two to four weeks, occupied and open days, how far ahead I am, unassigned drafts and warnings. Start from the existing calendar and inferred rhythm. Let me skip a day, assign a draft, or move a post by keyboard or drag and drop. Route all changes through the same confirmation. Keep irregular sites quiet.
 - A tentative slot keeps `draft: true`. Distinguish a reservation from a scheduled publication. Use a compatible date field only with a clear explanation of how the CLI handles it. The CLI currently replaces dates and removes publishDate. Warn on double booking and release a slot when its draft moves or is removed.
 - Put the same actionable checks in Details, the week view and confirmation. Separate blockers from advice. Support optional per-type required fields and `hugoManager.publish.recommendedFields`. Only 11 of the latest 20 posts had descriptions, so the current 80% rule misses January 4. Keep the field in new drafts and warn when empty.
@@ -66,6 +70,12 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 
 ### P2. Write, link and preview
 
+**Built.** What's left:
+
+- Pasting has only been tested through its provider. Whether VS Code picks it over its own Markdown paste needs a try by hand.
+- The card reads Open Graph tags. It doesn't compare them with the title and description Standard.site gets, as only the blog's own build knows those.
+- Images can be renamed and replaced, but not resized.
+
 - Build one link index for checking, backlinks and safe repairs. Cover root-relative and same-site absolute URLs, relative Markdown, reference definitions, Hugo ref/relref, aliases and heading fragments. Preserve query strings, anchors, link text and code samples, and handle whitespace or `<...>` link targets safely during replacement. Flag uncertain destinations for review. The archive includes 22 matches for absolute links to the blog in inline Markdown.
 - Show inbound, outbound and related pages. Rank posts using shared terms, titles and existing links. Open, preview or insert a result. Keep books out of post suggestions by default.
 - Add an optional writing mode with centered text, wrapping, folded front matter and a side preview. Restore the previous layout on exit. Show prose words, session change, reading time, live `title` and `description` character counts, headings, links and images without duplicating the status bar.
@@ -75,6 +85,14 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 **Pass when** I can write an annual review, find and cite last year's post, reuse a photo, inspect the mobile page and card, then exit writing mode with the editor restored.
 
 ### P3. Connect the tools and verify delivery
+
+**Partly built.** Hugo Linker uses Manager's index, **Check the Live Page** keeps the page and the build apart, and a production build of a copy of the blog has no trace of drafts or scheduled posts. What's left:
+
+- The blog's recommendations, the `hugo-vscode` scaffold and the pack wait until Manager is on the Marketplace.
+- Failed jobs, such as the ping, are named by the live check. A failed Standard.site sync only shows as a warning on the GitHub run, as that step never fails the deploy.
+- Ping-O-Matic, WebSub and IndexNow share 1 job, so they aren't reported apart. Missing credentials, stale records and the deletion safeguard have no fixtures yet.
+- Goodreads imports and a wider link check from the editor.
+- Pasting stays in Manager for now. Hugo Image Importer handles drops, and Manager leaves those to it when it's installed.
 
 - Follow the [extension pack plan](#the-extension-pack). Keep the CLI available to terminals, automation and writers without Manager. Update the blog's recommendations and `hugo-vscode` scaffold together. Preserve custom settings and tasks. Retire duplicate interactive tasks only after testing both routes.
 - Offer an optional deployment check for the pushed revision with links to the workflow and public page. Show queued, failed, deployed and verified separately. Verify the intended content or revision, since an old page can return HTTP 200. Treat unavailable evidence as unknown. Keep publishing usable offline and without provider credentials.
