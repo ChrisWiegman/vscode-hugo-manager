@@ -119,7 +119,7 @@ export function monthName(month: string): string {
  * Hugo reads the ones without an offset in the time zone of the site.
  */
 export function formatLike(example: string | undefined, date: Date, siteZone = "UTC", zone = localZone()): string {
-	const match = /^\d{4}-\d{2}-\d{2}(?:([Tt ]+)\d{2}:\d{2}(:\d{2})?(\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?/.exec(example ?? "2000-01-01T00:00:00+00:00");
+	const match = /^\d{4}-\d{2}-\d{2}(?:([Tt ]+)\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?/.exec(example ?? "2000-01-01T00:00:00+00:00");
 
 	if (!match?.[1] && match) return dayIn(date, zone);
 

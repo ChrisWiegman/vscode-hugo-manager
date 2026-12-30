@@ -35,6 +35,10 @@ describe("formatLike", () => {
 		assert.strictEqual(format(undefined), "2027-01-04T08:00:00-06:00");
 	});
 
+	it("keeps the time when the site writes hours with 1 digit", () => {
+		assert.strictEqual(format("2024-12-22 9:00:00 +0200"), "2027-01-04 08:00:00 -0600");
+	});
+
 	it("uses the zone Hugo assumes when there is no offset", () => {
 		assert.strictEqual(format("2026-08-14T08:00:00"), "2027-01-04T14:00:00");
 		assert.strictEqual(format("2026-08-14 08:00:00", CHICAGO), "2027-01-04 08:00:00");
