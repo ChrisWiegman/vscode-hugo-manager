@@ -8,6 +8,8 @@ import { renameEdit } from "../../src/changeImage";
 import { addDays, dateIn, dayIn, localZone, weekday } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
 import { listImages } from "../../src/images";
+import { pencilledDay } from "../../src/planner";
+import { SiteStore } from "../../src/siteStore";
 
 const EXTENSION_ID = "chriswiegman.vscode-hugo-manager";
 
@@ -428,6 +430,20 @@ suite("Extension", () => {
 		assert.match(fs.readFileSync(file, "utf8"), new RegExp(`^date: ${third}T`, "m"));
 		assert.match(fs.readFileSync(file, "utf8"), /^draft: true$/m);
 		assert.strictEqual(site.pageFor(file)?.status, "draft");
+
+		// Nothing but the file remembers the day, so it's there after a restart
+		const log = vscode.window.createOutputChannel("Restart", { log: true });
+		const restarted = new SiteStore(root, log);
+
+		try {
+			const page = (await restarted.ready()).pageFor(file)!;
+
+			assert.strictEqual(pencilledDay(page, restarted.zone, dayIn(new Date(), restarted.zone)), third);
+			assert.strictEqual(page.status, "draft");
+		} finally {
+			restarted.dispose();
+			log.dispose();
+		}
 
 		// Its own day is what scheduling starts with
 		await vscode.window.showTextDocument(vscode.Uri.file(file));
