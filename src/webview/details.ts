@@ -420,6 +420,11 @@ function button(item: Button, click: () => void, disabled = false): HTMLElement 
 	return h("button", { class: item.primary ? "" : "secondary", title: item.title, "data-key": `button-${item.id}`, disabled, click }, item.label);
 }
 
+const count = (number: number, name: string): string => `${number} ${name}${number === 1 ? "" : "s"}`;
+
+/** Whether the list of files is open, as the card is drawn again after every change. */
+let sendsOpen = false;
+
 const cardStart = h("div", { class: "part" });
 const cardEnd = h("div", { class: "part" });
 const timeInput = h("input", {
@@ -482,6 +487,21 @@ function renderCard(card: CardState | undefined, isNew: boolean): void {
 		),
 		card.checks.length > 0 && h("h3", {}, card.checks.some((check) => check.blocks) ? "Fix this first" : "Worth a look"),
 		card.checks.length > 0 && h("ul", { class: "checks" }, ...card.checks.map(checkItem)),
+		card.sends && h(
+			"details",
+			{ class: "sends", open: sendsOpen, toggle: (event: Event) => {
+				sendsOpen = (event.target as HTMLDetailsElement).open;
+			} },
+			h("summary", { "data-key": "sends" }, `Sends ${count(card.sends.files.length, "file")}${card.sends.commits.length > 0 ? ` and ${count(card.sends.commits.length, "waiting commit")}` : ""} to ${card.sends.to}`),
+			h("ul", {}, ...card.sends.files.map((file, index) => h(
+				"li",
+				{},
+				h("button", { class: "link", "data-key": `file-${index}`, title: "Show what changes", click: () => vscode.postMessage({ type: "diff", index }) }, file.name),
+				` ${file.change}`,
+			))),
+			card.sends.commits.length > 0 && h("p", {}, "Commits that were already waiting:"),
+			card.sends.commits.length > 0 && h("ul", {}, ...card.sends.commits.map((subject) => h("li", {}, subject))),
+		),
 		...card.notes.map((note) => h("p", { class: "hint" }, note)),
 		card.error && h("p", { class: "error", role: "alert" }, card.error),
 		h(
@@ -513,7 +533,10 @@ function render(): void {
 	const { page, card, notice, error } = state;
 	const isNewCard = card && cardFor !== `${page?.file}|${card.mode}`;
 
-	if (!card || isNewCard) shownMonth = undefined;
+	if (!card || isNewCard) {
+		shownMonth = undefined;
+		sendsOpen = false;
+	}
 
 	cardFor = card && `${page?.file}|${card.mode}`;
 	fill(

@@ -47,6 +47,8 @@ export interface CardState {
 	when?: string;
 	address?: string;
 	path?: { value: string; editable: boolean; moves: boolean };
+	/** What is sent, when the site has somewhere to send it. */
+	sends?: { to: string; files: { name: string; change: string }[]; commits: string[] };
 	notes: string[];
 	checks: CheckState[];
 	error?: string;
@@ -92,6 +94,7 @@ export type FromDetails =
 	| { type: "openAddress" }
 	| { type: "plan"; day?: string; time?: string; path?: string }
 	| { type: "confirm"; id: string }
+	| { type: "diff"; index: number }
 	| { type: "image"; id: string; from: "site" | "computer" };
 
 export interface ImageState {

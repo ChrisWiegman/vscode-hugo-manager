@@ -145,6 +145,7 @@ suite("Extension", () => {
 
 		assert.strictEqual(card?.address, `https://example.com/${day.slice(0, 4)}/${day.slice(5, 7)}/my-new-post/`);
 		assert.strictEqual(card.path?.value, target);
+		assert.deepStrictEqual(card.sends, { to: "origin/main", files: [{ name: target, change: "new" }], commits: [] });
 		await api.publisher.confirm("send");
 
 		assert.ok(!fs.existsSync(file));
@@ -256,6 +257,20 @@ suite("Extension", () => {
 		assert.ok(read(links).includes(linkTo(second)));
 
 		await run("send");
+		assert.deepStrictEqual(api.publisher.cardFor(active().document.uri.fsPath)?.sends?.files, [{ name: placeOf(second), change: "moved" }, { name: links, change: "changed" }]);
+
+		const page = active().document.uri;
+
+		await api.publisher.showDiff(1);
+		await until(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff, "diff");
+
+		const { original, modified } = vscode.window.tabGroups.activeTabGroup.activeTab!.input as vscode.TabInputTextDiff;
+		const textOf = async (uri: vscode.Uri): Promise<string> => (await vscode.workspace.openTextDocument(uri)).getText();
+
+		assert.ok((await textOf(original)).includes(linkTo(first)));
+		assert.ok((await textOf(modified)).includes(linkTo(second)));
+		await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+		await vscode.window.showTextDocument(page);
 		await api.publisher.confirm("send");
 		assert.deepStrictEqual(lastSent(), [`A\t${placeOf(second)}`, `D\t${placeOf(first)}`, `M\t${links}`].sort());
 	});
@@ -324,6 +339,31 @@ suite("Extension", () => {
 		assert.match(api.publisher.cardFor(active().document.uri.fsPath)!.notes.join(" "), /shared\.png was changed/);
 		await api.publisher.confirm("send");
 		assert.deepStrictEqual(lastSent(), ["A\tassets/new.png", `M\t${placeOf(first)}`]);
+	});
+
+	test("sends exactly the files it lists when a bundle moves", async () => {
+		const folder = (day: string): string => `content/posts/${day.slice(0, 4)}/${day.slice(5)}-bundle`;
+
+		write(`${folder(first)}/index.md`, `---\ntitle: Bundle\ntags:\n  - A\ndate: ${first}T14:00:00Z\n---\n\n![Old](old.png)\n`);
+		write(`${folder(first)}/old.png`, "1");
+		git("add", "content");
+		git("commit", "--quiet", "-m", "Bundle");
+		git("push", "--quiet");
+		write(`${folder(first)}/new.png`, "1");
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, folder(first), "index.md")));
+		await run("schedule");
+		await api.publisher.adjust({ day: second });
+
+		const files = api.publisher.cardFor(active().document.uri.fsPath)!.sends!.files;
+
+		assert.deepStrictEqual([...files].sort((a, b) => a.name.localeCompare(b.name)), [
+			{ name: `${folder(second)}/index.md`, change: "moved" },
+			{ name: `${folder(second)}/new.png`, change: "new" },
+			{ name: `${folder(second)}/old.png`, change: "moved" },
+		]);
+		await api.publisher.confirm("send");
+		assert.deepStrictEqual(lastSent().filter((line) => !line.startsWith("D")).map((line) => line.slice(2)).sort(), files.map((file) => file.name).sort());
 	});
 
 	test("starts 2 drafts in the same second as 2 files", async () => {

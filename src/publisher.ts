@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Addresses } from "./addresses";
-import { nextBuild } from "./builds";
+import { nextBuild, startsBuild } from "./builds";
 import { addDays, clockProblem, dayIn, isDay, isTime, longDay, namedDay, shortDay, timeIn, zoneName } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { Data, EditError, getField, readFrontMatter } from "./frontMatter";
@@ -13,7 +13,7 @@ import { predictPage } from "./overlay";
 import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
-import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
+import { displayTitle, isBundleFile, isInside, Page, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
 import { ContentType, draftFolderOf, nameInPath } from "./types";
@@ -53,6 +53,17 @@ interface PendingLink {
 	hash: string;
 }
 
+/** A file that would be sent, with what is needed to show the difference. */
+interface FileChange {
+	/** Path from the root of the site. */
+	name: string;
+	change: "new" | "changed" | "moved";
+	/** Where the site has it now. */
+	from?: string;
+	/** What it will hold, or undefined to show the file as it is. */
+	text?: string;
+}
+
 interface Result {
 	source: string;
 	to: string;
@@ -66,6 +77,9 @@ interface Result {
 	pending: PendingLink[];
 	/** Changed images that other pages use too, which stay here. */
 	heldImages: Set<string>;
+	files: FileChange[];
+	/** Subjects of commits that are waiting and go along. */
+	commits: string[];
 	checks: Check[];
 	notes: string[];
 	title: string;
@@ -73,6 +87,7 @@ interface Result {
 
 const NO_BUILD_KEY = "toldAboutBuilds";
 const MOVED_KEY = "movedFrom";
+const DIFF_SCHEME = "hugo-manager-diff";
 const LINKS_KEY = "linksUpdatedFor";
 
 /** What the button for keeping a draft online says. */
@@ -86,15 +101,25 @@ export class Publisher implements vscode.Disposable {
 	readonly onDidChange = this.changed.event;
 	private plan?: Plan;
 	private calculations = 0;
+	private diffs = 0;
+	/** Both sides of the differences that are open, by address. */
+	private readonly diffTexts = new Map<string, string>();
+	private readonly disposables: vscode.Disposable[];
 
 	constructor(
 		private readonly addresses: Addresses,
 		private readonly fold: FrontMatterFold,
 		private readonly state: vscode.Memento,
 		private readonly log: vscode.LogOutputChannel,
-	) {}
+	) {
+		this.disposables = [
+			vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, { provideTextDocumentContent: (uri) => this.diffTexts.get(uri.toString()) }),
+			vscode.workspace.onDidCloseTextDocument((document) => this.diffTexts.delete(document.uri.toString())),
+		];
+	}
 
 	dispose(): void {
+		vscode.Disposable.from(...this.disposables).dispose();
 		this.changed.dispose();
 	}
 
@@ -307,15 +332,13 @@ export class Publisher implements vscode.Disposable {
 
 		if (inFolder && !title && mode !== "revert") to = source;
 
-		if (store.remote) {
-			const waiting = await waitingCommits(store.remote);
+		const commits = store.remote ? await waitingCommits(store.remote) : [];
+		const files = await this.filesToSend(store, { source, to, text: change(text), links, pending, heldImages });
+		const buildNote = this.buildNote(store, mode, files);
 
-			if (waiting.length > 0) {
-				notes.push(`${waiting.length === 1 ? "1 other change is" : `${waiting.length} other changes are`} waiting and will be sent too: ${waiting.slice(0, 3).join(", ")}${waiting.length > 3 ? "…" : ""}`);
-			}
-		}
+		if (buildNote) notes.push(buildNote);
 
-		return { source, to, date, change, changeWithToday, address, links, pending, heldImages, checks, notes, title };
+		return { source, to, date, change, changeWithToday, address, links, pending, heldImages, files, commits, checks, notes, title };
 	}
 
 	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */
@@ -350,6 +373,105 @@ export class Publisher implements vscode.Disposable {
 		const others = Object.entries(this.moves(store)).filter(([name]) => name !== source);
 
 		await this.state.update(`${MOVED_KEY}:${store.root}`, Object.fromEntries(others));
+	}
+
+	/** Every file that goes along, in the order that matters to people. */
+	private async filesToSend(store: SiteStore, plan: Pick<Result, "source" | "to" | "links" | "pending" | "heldImages"> & { text: string }): Promise<FileChange[]> {
+		const { remote } = store;
+
+		if (!remote) return [];
+
+		const { source, to, text } = plan;
+		const isOnlineAt = (name: string): boolean => store.online.has(path.join(store.root, name));
+		const earlier = [source, ...this.movedFrom(store, source)];
+		const from = isOnlineAt(to) ? to : earlier.find(isOnlineAt);
+		const files: FileChange[] = [{ name: to, change: !from ? "new" : from === to ? "changed" : "moved", from, text }];
+		const add = (file: FileChange): void => {
+			if (!files.some((item) => item.name === file.name)) files.push(file);
+		};
+
+		if (isBundleFile(source) && (from !== to || to !== source)) {
+			// A bundle moves as a whole folder
+			const dir = path.posix.dirname(source);
+
+			for (const name of await fs.promises.readdir(path.join(store.root, dir), { recursive: true }).catch(() => [])) {
+				const own = path.posix.join(dir, toPosix(name));
+
+				if (own === source || !fs.statSync(path.join(store.root, own)).isFile()) continue;
+
+				const old = earlier.map((item) => path.posix.join(path.posix.dirname(item), toPosix(name))).find(isOnlineAt);
+
+				add({ name: path.posix.join(path.posix.dirname(to), toPosix(name)), change: old ? "moved" : "new", from: old });
+			}
+		}
+
+		const matter = readFrontMatter(text);
+		const images = imagesOf(store, path.join(store.root, source), matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {})
+			.filter((image) => !plan.heldImages.has(image) && !(isBundleFile(source) && isInside(path.dirname(path.join(store.root, source)), image) && to !== source));
+
+		for (const [image, { isNew }] of await changedFiles(remote, images)) {
+			const name = store.sourceOf(image);
+
+			add({ name, change: isNew ? "new" : "changed", from: isNew ? undefined : name });
+		}
+
+		for (const link of plan.links) {
+			if (!link.sends) continue;
+
+			const current = (await vscode.workspace.openTextDocument(link.page.file)).getText();
+			const start = readFrontMatter(current)?.bodyStart ?? 0;
+
+			add({ name: link.page.source, change: "changed", from: link.page.source, text: current.slice(0, start) + (replaceLinks(current.slice(start), link.from, link.to) ?? current.slice(start)) });
+		}
+
+		for (const link of plan.pending) add({ name: link.source, change: "changed", from: link.source });
+
+		return files;
+	}
+
+	/** Says when sending does something else than people may expect. */
+	private buildNote(store: SiteStore, mode: CardMode, files: FileChange[]): string | undefined {
+		if (!store.remote) return undefined;
+
+		const prefix = toPosix(path.relative(store.remote.top, fs.realpathSync(store.root)));
+		const builds = startsBuild(store.builds, store.remote.branch, files.flatMap((file) => [file.name, file.from ?? file.name]).map((name) => path.posix.join(prefix, name)));
+
+		if (builds === undefined) return undefined;
+
+		if (mode === "save") return builds ? "This also builds the site, but the draft stays off it." : "This doesn't build the site.";
+
+		return builds || mode === "schedule" ? undefined : `Sending to ${store.remote.branch} doesn't build the site, so this appears after the next build.`;
+	}
+
+	/** Shows what sending changes in a file. */
+	async showDiff(index: number): Promise<void> {
+		const { plan } = this;
+		const file = plan?.result?.files[index];
+
+		if (!plan || !file) return;
+
+		const { store } = plan;
+		// Images and other files in the folder still are where they were
+		const current = [file.name, file.from ?? file.name].map((name) => path.join(store.root, name)).find((name) => fs.existsSync(name));
+
+		if (file.text === undefined && !/\.(?:md|markdown|html?|txt|json|ya?ml|toml|csv|svg)$/i.test(file.name)) {
+			if (current) await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(current), { preview: false });
+
+			return;
+		}
+
+		const before = file.from && store.remote ? await sentText(store.remote, path.join(store.root, file.from)) : undefined;
+		const after = file.text ?? (current ? await fs.promises.readFile(current, "utf8") : "");
+		const uriFor = (side: string, name: string, text: string): vscode.Uri => {
+			const uri = vscode.Uri.from({ scheme: DIFF_SCHEME, path: `/${name}`, query: `${side}-${++this.diffs}` });
+
+			this.diffTexts.set(uri.toString(), text);
+
+			return uri;
+		};
+
+		// A preview tab could take the place of the page, and the panel follows the page
+		await vscode.commands.executeCommand("vscode.diff", uriFor("before", file.from ?? file.name, before ?? ""), uriFor("after", file.name, after), `${path.posix.basename(file.name)}: what is sent`, { preview: false });
 	}
 
 	private allLinks(store: SiteStore): Record<string, PendingLink[]> {
@@ -593,7 +715,7 @@ export class Publisher implements vscode.Disposable {
 
 /** What the confirmation promises. When it differs, it has to be shown again. */
 function scopeOf(result: Result | undefined): string | undefined {
-	return result && JSON.stringify([result.to, result.address?.permalink, result.links.map((link) => [link.page.source, link.sends]), result.notes, result.checks.map((check) => check.message)]);
+	return result && JSON.stringify([result.to, result.address?.permalink, result.links.map((link) => [link.page.source, link.sends]), result.files.map((file) => [file.name, file.change]), result.commits, result.notes, result.checks.map((check) => check.message)]);
 }
 
 function imagesOf(store: SiteStore, file: string, body: string, data: Data): string[] {
@@ -736,6 +858,7 @@ function describe(plan: Plan): CardState {
 		path: result && mode !== "update" && mode !== "send" && mode !== "save" && (result.to !== result.source || plan.customPath)
 			? { value: result.to, editable: true, moves: result.to !== result.source }
 			: undefined,
+		sends: result && store.remote ? { to: `${store.remote.upstream}${store.remote.host ? ` on ${store.remote.host}` : ""}`, files: result.files.map(({ name, change }) => ({ name, change })), commits: result.commits } : undefined,
 		notes: [...plan.notice ? [plan.notice] : [], ...result?.notes ?? []],
 		checks,
 		error: plan.error,

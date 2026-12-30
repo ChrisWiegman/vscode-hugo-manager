@@ -236,6 +236,16 @@ summary {
 	padding-left: 18px;
 }
 
+.sends ul {
+	margin: 4px 0;
+	padding-left: 18px;
+}
+
+.sends button.link {
+	overflow-wrap: anywhere;
+	text-align: left;
+}
+
 .checks .blocks::marker {
 	color: var(--vscode-errorForeground);
 }

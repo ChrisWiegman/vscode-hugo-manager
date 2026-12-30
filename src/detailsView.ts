@@ -241,6 +241,9 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				}
 
 				break;
+			case "diff":
+				await this.publisher.showDiff(message.index);
+				break;
 			case "image":
 				await this.pickImage(store, file, message.id, message.from);
 				break;
