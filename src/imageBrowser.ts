@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { renameImage, replaceImage } from "./changeImage";
 import { listImages, markdownImage } from "./images";
 import { FromImages, ToImages } from "./messages";
 import { SiteManager, SiteStore } from "./siteStore";
@@ -84,13 +85,24 @@ export class ImageBrowser implements vscode.Disposable {
 			return;
 		}
 
+		if (message.type === "change") {
+			const image = (await listImages(store.root, store.config, store.pages, request.file)).find((item) => item.path === message.path);
+
+			if (!image || !await (message.how === "rename" ? renameImage : replaceImage)(store, image)) return;
+
+			await store.refresh();
+
+			// Another page can be open by now
+			if (this.panel !== panel) return;
+		}
+
 		const source = store.sourceOf(request.file);
 		const images = await listImages(store.root, store.config, store.pages, request.file);
 		const state: ToImages = {
 			type: "images",
 			purpose: request.choose ? "Choose an image for the page's details" : "Choose an image to add to the text",
 			images: images.map((image) => ({
-				uri: panel.webview.asWebviewUri(vscode.Uri.file(image.file)).toString(),
+				uri: panel.webview.asWebviewUri(vscode.Uri.file(image.file)).with({ query: String(image.time) }).toString(),
 				path: image.path,
 				name: image.name,
 				size: sizeText(image.size),

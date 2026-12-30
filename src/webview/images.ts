@@ -103,6 +103,12 @@ function select(i: number, focus = true): void {
 		size,
 		h("p", {}, image.alt || "No alt text yet"),
 		h("button", { click: () => choose() }, "Use Image"),
+		h(
+			"div",
+			{ class: "bar" },
+			h("button", { class: "secondary", click: () => vscode.postMessage({ type: "change", path: image.path, how: "rename" }) }, "Rename…"),
+			h("button", { class: "secondary", click: () => vscode.postMessage({ type: "change", path: image.path, how: "replace" }) }, "Replace…"),
+		),
 		h("h3", {}, image.uses.length > 0 ? "Used on" : "Not used in content"),
 		h("ul", {}, ...image.uses.map((use) => h("li", {}, h("button", { class: "link", click: () => vscode.postMessage({ type: "openPage", source: use.source }) }, use.title)))),
 		image.uses.length === 0 && h("p", { class: "hint" }, "A template or another file may still need it."),

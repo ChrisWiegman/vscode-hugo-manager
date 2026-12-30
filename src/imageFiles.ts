@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { dayIn } from "./dates";
-import { bundleDir, imagePlaces, importFolder } from "./images";
+import { bundleDir, imagePlaces, importFolder, withoutCode } from "./images";
 import { SiteConfig, toPosix } from "./site";
 
 /** Cloudflare Pages and others refuse larger files. */
@@ -81,4 +81,47 @@ export async function findSame(root: string, config: SiteConfig, pageFile: strin
 	}
 
 	return undefined;
+}
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Where the name of an image is in a page, outside code. The folder before it stays the same. */
+export function renameInText(text: string, imagePath: string, name: string, config: Pick<SiteConfig, "baseUrl" | "basePath">): { start: number; end: number }[] {
+	const full = imagePath.replace(/^\//, "");
+	const site = [config.baseUrl.replace(/\/$/, ""), config.basePath.replace(/\/$/, "")].filter(Boolean).map(escape);
+	const start = imagePath.startsWith("/") ? `(?:${site.map((item) => `${item}/|`).join("")}/)?` : "(?:\\./)?";
+	const written = [...new Set([full, encodeURI(full), full.replaceAll(" ", "%20")])].map(escape).join("|");
+	const pattern = new RegExp(`(?<![\\w./%-])${start}(?:${written})(?![\\w%-]|\\.\\w)`, "g");
+
+	return [...withoutCode(text).matchAll(pattern)].map((match) => {
+		const end = match.index + match[0].length;
+
+		return { start: match.index + match[0].lastIndexOf("/") + 1, end };
+	}).filter(({ start: from, end }) => text.slice(from, end) !== name);
+}
+
+const SKIPPED = new Set(["node_modules", "public", "resources", "dist", "out"]);
+const TEXT_FILE = /\.(?:html?|json|toml|ya?ml|js|mjs|ts|css|scss|sass|md|txt|xml|csv)$/i;
+
+/** Files of the site that name an image, such as templates, slides and data. */
+export async function mentionsOf(root: string, imagePath: string, except: Set<string>): Promise<string[]> {
+	const wanted = imagePath.replace(/^\//, "");
+	const found: string[] = [];
+	const visit = async (dir: string): Promise<void> => {
+		for (const entry of await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+			const file = path.join(dir, entry.name);
+
+			if (entry.isDirectory()) {
+				if (!entry.name.startsWith(".") && !SKIPPED.has(entry.name)) await visit(file);
+			} else if (TEXT_FILE.test(entry.name) && !except.has(file)) {
+				const text = await fs.promises.readFile(file, "utf8").catch(() => "");
+
+				if (text.includes(wanted) || text.includes(encodeURI(wanted))) found.push(toPosix(path.relative(root, file)));
+			}
+		}
+	};
+
+	await visit(root);
+
+	return found.sort();
 }

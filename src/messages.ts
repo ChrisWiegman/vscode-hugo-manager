@@ -131,7 +131,8 @@ export type ToImages = { type: "images"; images: ImageState[]; purpose: string; 
 export type FromImages =
 	| { type: "ready" }
 	| { type: "choose"; path: string; alt: string }
-	| { type: "openPage"; source: string };
+	| { type: "openPage"; source: string }
+	| { type: "change"; path: string; how: "rename" | "replace" };
 
 export type ToPreview =
 	| { type: "show"; url?: string; message?: string; error?: string; button?: Button }

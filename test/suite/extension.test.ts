@@ -3,8 +3,10 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import { renameEdit } from "../../src/changeImage";
 import { addDays, dateIn, dayIn, localZone } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
+import { listImages } from "../../src/images";
 
 const EXTENSION_ID = "chriswiegman.vscode-hugo-manager";
 
@@ -460,6 +462,27 @@ suite("Extension", () => {
 		assert.match(((await paste("x", ""))![0].insertText as vscode.SnippetString).value, /\/post-1\.png\)$/);
 		assert.strictEqual(editor.document.getText(), before);
 		fs.rmSync(path.join(root, "assets"), { recursive: true });
+	});
+
+	test("renames an image along with the pages that have it", async () => {
+		const site = api.sites.current!;
+
+		write("assets/images/desk.jpg", "picture");
+		write("content/with-image.md", "---\ntitle: With Image\ndate: 2020-01-01\nimages: [/images/desk.jpg]\n---\n\n![Desk](/images/desk.jpg)\n");
+		await site.refresh();
+
+		const [image] = (await listImages(root, site.config!, site.pages)).filter((item) => item.name === "desk.jpg");
+		const { edit, changed } = await renameEdit(site, image, "standing-desk.jpg");
+
+		assert.deepStrictEqual(changed.map((page) => page.title), ["With Image"]);
+
+		// VS Code would wait for someone to confirm the preview, so only what it holds is looked at
+		const [, edits] = edit.entries().find(([uri]) => uri.fsPath.endsWith("with-image.md"))!;
+
+		assert.deepStrictEqual(edits.map(({ newText, range }) => [newText, range.start.line]), [["standing-desk.jpg", 3], ["standing-desk.jpg", 6]]);
+		fs.rmSync(path.join(root, "assets"), { recursive: true });
+		fs.rmSync(path.join(root, "content/with-image.md"));
+		await site.refresh();
 	});
 
 	test("keeps pinned pages at the top", async () => {

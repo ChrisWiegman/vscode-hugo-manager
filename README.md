@@ -37,6 +37,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **The preview follows you.** It scrolls along with the editor, and double-clicking a paragraph takes you to it in the text. It can show the page as a phone, tablet or desktop does, and in light or dark if the site has both.
 - **Card shows how a link to the page looks** on other sites, read from the built page, and says when its image or description is missing.
 - **New images go where your others are.** An image without a name gets that of the page, and one your site already has isn't added again. The folder comes from the settings of [Hugo Image Importer](https://marketplace.visualstudio.com/items?itemName=ChrisWiegman.vscode-hugo-image-importer), or `assets/images` by year and month.
+- **Rename or replace an image** in the image browser. It shows every page that has it first, and names templates and other files that mention it.
 - **Live addresses are protected.** If an edit would change the URL of a published page, the extension keeps the old one or redirects it.
 
 ## Publishing

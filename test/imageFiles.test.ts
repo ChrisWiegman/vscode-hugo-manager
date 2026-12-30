@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { findSame, freeName, importTarget, suggestName } from "../src/imageFiles";
+import { findSame, freeName, importTarget, mentionsOf, renameInText, suggestName } from "../src/imageFiles";
 import { makeConfig, NOW, tempDir, write } from "./helpers";
 
 describe("suggestName", () => {
@@ -52,6 +52,37 @@ describe("new image files", () => {
 		// Another page can't use what belongs to a bundle
 		assert.strictEqual(await same("own"), undefined);
 		assert.strictEqual(await same("own", "content/posts/x/index.md"), "own.png");
+		fs.rmSync(root, { recursive: true });
+	});
+});
+
+describe("renameInText", () => {
+	const config = makeConfig("/site", { baseurl: "https://example.com/blog/" });
+	const rename = (text: string, imagePath: string, name = "new.jpg"): string => renameInText(text, imagePath, name, config)
+		.reverse()
+		.reduce((result, { start, end }) => result.slice(0, start) + name + result.slice(end), text);
+
+	it("changes every way an image is written, and nothing that only looks like it", () => {
+		assert.strictEqual(
+			rename("---\nimages: [/images/a.jpg, images/a.jpg]\n---\n![A](/images/a.jpg \"T\") <img src='/blog/images/a.jpg'> [b](https://example.com/blog/images/a.jpg)", "/images/a.jpg"),
+			"---\nimages: [/images/new.jpg, images/new.jpg]\n---\n![A](/images/new.jpg \"T\") <img src='/blog/images/new.jpg'> [b](https://example.com/blog/images/new.jpg)",
+		);
+
+		for (const text of ["`/images/a.jpg`", "/other/images/a.jpg", "https://other.com/images/a.jpg", "/images/a.jpg.webp", "/images/a.jpgx", "/images/ba.jpg", "```\n/images/a.jpg\n```"]) assert.strictEqual(rename(text, "/images/a.jpg"), text);
+	});
+
+	it("knows encoded names and images that belong to 1 page", () => {
+		assert.strictEqual(rename("![](/images/my%20desk.jpg) ![](</images/my desk.jpg>)", "/images/my desk.jpg"), "![](/images/new.jpg) ![](</images/new.jpg>)");
+		assert.strictEqual(rename("![](own.jpg) ![](./own.jpg) ![](/images/own.jpg)", "own.jpg"), "![](new.jpg) ![](./new.jpg) ![](/images/own.jpg)");
+	});
+});
+
+describe("mentionsOf", () => {
+	it("finds templates and data, but not what Hugo made", async () => {
+		const root = tempDir();
+
+		write(root, { "layouts/home.html": "<img src=\"/images/a.jpg\">", "data/slides.yaml": "- images/a.jpg", "public/index.html": "/images/a.jpg", "content/a.md": "/images/a.jpg", "layouts/b.html": "/images/b.jpg" });
+		assert.deepStrictEqual(await mentionsOf(root, "/images/a.jpg", new Set([path.join(root, "content/a.md")])), ["data/slides.yaml", "layouts/home.html"]);
 		fs.rmSync(root, { recursive: true });
 	});
 });
