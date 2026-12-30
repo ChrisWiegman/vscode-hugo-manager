@@ -22,11 +22,13 @@ describe("checkLive", () => {
 		body: BODY,
 		github: { repo: "a/b", branch: "main", workflows: ["deploy.yml"], includes: (revision) => Promise.resolve(revision === "new") },
 	};
-	const check = async (site: { status?: number; html?: string }, runs?: object[], jobs: object[] = [], extra: Partial<LiveQuestion> = {}): Promise<string[]> => {
+	const check = async (site: { status?: number; html?: string }, runs?: object[], jobs: object[] = [], extra: Partial<LiveQuestion> = {}, warnings?: object[]): Promise<string[]> => {
 		const rows = await checkLive({ ...question, ...extra }, (url) => {
 			const answer = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, text: () => Promise.resolve(String(body)), json: () => Promise.resolve(body) });
 
 			if (url.startsWith("https://example.com")) return site.status === 0 ? Promise.reject(new Error("offline")) : answer(site.status ?? 200, site.html ?? HTML);
+
+			if (url.includes("/check-runs/")) return warnings ? answer(200, warnings) : answer(403, {});
 
 			return runs ? answer(200, url.includes("/jobs") ? { jobs } : { workflow_runs: runs }) : answer(404, {});
 		});
@@ -43,6 +45,18 @@ describe("checkLive", () => {
 
 	it("still says a page is live when something after the deployment failed", async () => {
 		assert.deepStrictEqual(await check({}, [{ ...run, conclusion: "failure" }], [{ name: "deploy", conclusion: "success" }, { name: "ping / ping", conclusion: "failure" }]), ["Page ok: Live, with the text you sent", "Build failed: Failed: ping / ping"]);
+	});
+
+	it("names each service the workflow warns about, apart from a finished build", async () => {
+		const jobs = [{ id: 1, name: "deploy", conclusion: "success" }];
+		const warning = { annotation_level: "warning", title: "Standard.site", message: "The records weren't updated." };
+
+		assert.deepStrictEqual(await check({}, [run], jobs, {}, [
+			warning,
+			{ ...warning, title: "IndexNow", message: "HTTP 503" },
+			{ ...warning, title: "", message: "Node.js 20 is deprecated" },
+			{ ...warning, annotation_level: "notice", title: "Tip" },
+		]), ["Page ok: Live, with the text you sent", "Build ok: Finished", "Standard.site failed: The records weren't updated.", "IndexNow failed: HTTP 503"]);
 	});
 
 	it("doesn't count builds without the page", async () => {

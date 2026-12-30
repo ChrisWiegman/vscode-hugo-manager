@@ -68,7 +68,20 @@ interface Run {
 
 type Fetch = (url: string, init: { headers: Record<string, string>; cache: "no-store"; signal: AbortSignal }) => Promise<Pick<Response, "ok" | "status" | "text" | "json">>;
 
+interface Job {
+	id: number;
+	name: string;
+	conclusion: string | null;
+}
+
+interface Annotation {
+	annotation_level: string;
+	title: string | null;
+	message: string;
+}
+
 const TIMEOUT_MS = 15_000;
+const MAX_WARNINGS = 5;
 
 /** A page answers with its old text until the new one is there, so what it says is what counts. */
 async function pageRow(question: LiveQuestion, fetch: Fetch): Promise<LiveRow> {
@@ -91,11 +104,11 @@ async function pageRow(question: LiveQuestion, fetch: Fetch): Promise<LiveRow> {
 	}
 }
 
-async function buildRow({ github, publishDate }: LiveQuestion, fetch: Fetch): Promise<LiveRow | undefined> {
-	if (!github || github.workflows.length === 0) return undefined;
+async function buildRows({ github, publishDate }: LiveQuestion, fetch: Fetch): Promise<LiveRow[]> {
+	if (!github || github.workflows.length === 0) return [];
 
 	const read = async (path: string): Promise<unknown> => {
-		const answer = await fetch(`https://api.github.com/repos/${github.repo}/actions/${path}`, {
+		const answer = await fetch(`https://api.github.com/repos/${github.repo}/${path}`, {
 			headers: { accept: "application/vnd.github+json", ...github.token ? { authorization: `Bearer ${github.token}` } : {} },
 			cache: "no-store",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -107,7 +120,7 @@ async function buildRow({ github, publishDate }: LiveQuestion, fetch: Fetch): Pr
 	};
 
 	try {
-		const lists = await Promise.all(github.workflows.map((file) => read(`workflows/${encodeURIComponent(file)}/runs?branch=${encodeURIComponent(github.branch)}&per_page=10`)));
+		const lists = await Promise.all(github.workflows.map((file) => read(`actions/workflows/${encodeURIComponent(file)}/runs?branch=${encodeURIComponent(github.branch)}&per_page=10`)));
 		const runs = lists.flatMap((list) => (list as { workflow_runs: Run[] }).workflow_runs).sort((a, b) => b.created_at.localeCompare(a.created_at));
 		let run: Run | undefined;
 
@@ -119,27 +132,45 @@ async function buildRow({ github, publishDate }: LiveQuestion, fetch: Fetch): Pr
 			}
 		}
 
-		if (!run) return { label: "Build", state: "busy", text: "Not started yet" };
+		if (!run) return [{ label: "Build", state: "busy", text: "Not started yet" }];
 
 		const row = { label: "Build", url: run.html_url };
 
-		if (run.status === "in_progress") return { ...row, state: "busy", text: "Running" };
+		if (run.status === "in_progress") return [{ ...row, state: "busy", text: "Running" }];
 
-		if (run.status !== "completed") return { ...row, state: "busy", text: "Waiting to start" };
+		if (run.status !== "completed") return [{ ...row, state: "busy", text: "Waiting to start" }];
 
-		if (run.conclusion === "success") return { ...row, state: "ok", text: "Finished" };
+		const { jobs } = await read(`actions/runs/${run.id}/jobs`) as { jobs: Job[] };
+		const warnings = await namedWarnings(jobs, run.html_url, read);
 
-		const { jobs } = await read(`runs/${run.id}/jobs`) as { jobs: { name: string; conclusion: string | null }[] };
+		if (run.conclusion === "success") return [{ ...row, state: "ok", text: "Finished" }, ...warnings];
+
 		const failed = jobs.filter((job) => job.conclusion === "failure" || job.conclusion === "timed_out").map((job) => job.name);
 
 		// The site can be online while a job after that, such as telling search engines, failed
-		return { ...row, state: "failed", text: failed.length > 0 ? `Failed: ${failed.join(", ")}` : run.conclusion === "cancelled" ? "Canceled" : "Failed" };
+		return [{ ...row, state: "failed", text: failed.length > 0 ? `Failed: ${failed.join(", ")}` : run.conclusion === "cancelled" ? "Canceled" : "Failed" }, ...warnings];
 	} catch {
-		return { label: "Build", state: "unknown", text: "Unknown, as GitHub didn't answer or needs you to sign in", url: `https://github.com/${github.repo}/actions` };
+		return [{ label: "Build", state: "unknown", text: "Unknown, as GitHub didn't answer or needs you to sign in", url: `https://github.com/${github.repo}/actions` }];
 	}
+}
+
+/**
+ * What a workflow says went wrong without stopping, such as telling a search engine. Only warnings it gave
+ * a title are meant for people, as GitHub adds others about the workflow itself.
+ */
+async function namedWarnings(jobs: Job[], url: string, read: (path: string) => Promise<unknown>): Promise<LiveRow[]> {
+	const lists = await Promise.all(jobs
+		.filter((job) => job.conclusion !== "skipped")
+		// Not being able to read these says nothing about the build
+		.map((job) => read(`check-runs/${job.id}/annotations`).catch(() => []) as Promise<Annotation[]>));
+	const found = new Map(lists.flat().filter((item) => item.annotation_level === "warning" && item.title).map((item) => [item.title!, item.message]));
+
+	return [...found].slice(0, MAX_WARNINGS).map(([label, text]) => ({ label, text, state: "failed", url }));
 }
 
 /** Looks at the public page and the build apart from each other, as either can fail alone. */
 export async function checkLive(question: LiveQuestion, fetch: Fetch = globalThis.fetch): Promise<LiveRow[]> {
-	return (await Promise.all([pageRow(question, fetch), buildRow(question, fetch)])).filter((row) => row !== undefined);
+	const [page, build] = await Promise.all([pageRow(question, fetch), buildRows(question, fetch)]);
+
+	return [page, ...build];
 }

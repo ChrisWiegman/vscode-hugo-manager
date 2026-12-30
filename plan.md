@@ -118,10 +118,10 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 - **The card** shows how a shared link looks, from the built page.
 - **Images can be pasted, dropped, picked, renamed and replaced.** Duplicates are reused, and every page or template that has an image is shown before it changes.
 
-**What's left:**
+**Left out on purpose:**
 
-- Compare the card with what Standard.site gets. Only the blog's own build knows its title, description and cover.
-- Resize images. This may not be worth building, as themes already do it.
+- **Comparing the card with Standard.site.** In a build of the blog, all 721 posts had the same title and cover in both. The descriptions only differ where a post has none of its own, and then 1 is cut shorter than the other.
+- **Resizing images,** as themes already do it.
 
 **Pass when** I can write an annual review, find and cite last year's post, reuse a photo, inspect the mobile page and card, then exit writing mode with the editor restored.
 
@@ -132,15 +132,15 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 - **Check the Live Page** compares the public page with the text that was sent, and shows the build apart from it. It only looks when asked, and says unknown when it can't tell. Comparing 730 built pages with their source gave no false alarms.
 - **Hugo Linker reads Hugo Manager's pages** through a versioned, read-only index, so Hugo runs once. It still works alone.
 - **Nothing leaks early.** In a production build of a copy of the blog, neither scheduled posts nor drafts showed up in any of the 1,639 HTML, feed, sitemap, search and Markdown files. Every published page had the right canonical address.
+- **Book imports stay out of the way.** `hugo-import-books` keeps fields edited by hand. New books and covers show up by themselves and are never sent along with a post.
+- **Redirects work.** In a build of the blog on 30 Dec, 2026, all 14 rules led somewhere, none hid a page and none led to another redirect.
+- **Each service is reported apart.** The live check shows every warning a workflow gave a title, so a failed Standard.site sync shows up next to a page that is live.
 
 **What's left:**
 
 - **The pack** and everything that waits for a [release](#what-to-build-next). Keep custom settings and tasks, and retire duplicate tasks only after testing both routes.
-- **Report each notification apart.** Ping-O-Matic, WebSub and IndexNow share 1 job, so the live check can only name that job. It can't see a failed Standard.site sync.
-- **Test failures with fixtures:** missing credentials, stale records and the deletion safeguard.
-- **Check redirects** in the production build.
+- **Merge the blog's `notification-warnings` branch.** It's only on this computer. It gives Ping-O-Matic, WebSub and IndexNow a warning each when they fail, and tests the Standard.site sync without credentials, with stale records, against the deletion safeguard and with the server down.
 - **Offer the Lychee link check** for a wider audit.
-- **Book imports.** Leave them in `hugo-import-books`, refresh books and covers afterwards, keep fields edited by hand and never send imported files along with a post.
 
 **Pass when** a simulated failed deploy is visible after a successful push, a failed social sync leaves a verified page marked live and the editor still works with every optional extension disabled.
 
