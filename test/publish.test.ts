@@ -4,7 +4,7 @@ import * as path from "path";
 import { readFrontMatter } from "../src/frontMatter";
 import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
 import { detectTypes } from "../src/types";
-import { makeConfig, makePage, post, tempDir, write } from "./helpers";
+import { makeConfig, makePage, NOW, post, tempDir, write } from "./helpers";
 
 const CHICAGO = "America/Chicago";
 
@@ -167,7 +167,7 @@ describe("checkPage", () => {
 	const check = (body: string, data = "title: T\ndescription: D\ntags: [A]", date = "2027-01-04T14:00:00Z") => {
 		const page = makePage("content/posts/new.md", `---\n${data}\n---\n${body}`);
 
-		return checkPage({ file: page.file, data: page.data, body, bodyStart: 0, type, pages, root: "/nowhere", config, date: new Date(date) });
+		return checkPage({ file: page.file, data: page.data, body, bodyStart: 0, type, pages, root: "/nowhere", config, date: new Date(date), now: NOW });
 	};
 	const messages = (...args: Parameters<typeof check>) => check(...args).map((item) => item.message);
 
@@ -211,10 +211,10 @@ describe("signs of an unfinished page", () => {
 	const old = post("content/posts/old.md", "Same Title", "2025-03-04", ["tags: [A]"]);
 	const expiring = makePage("content/posts/gone.md", "---\ntitle: Gone\ndate: 2025-01-01\n---\n", { expiryDate: "2027-01-01T00:00:00Z" });
 	const type = detectTypes("/nowhere", config, [old]).find((item) => item.isMain)!;
-	const check = (body: string, data: string, root = "/nowhere") => {
+	const check = (body: string, data: string, root = "/nowhere", date = "2027-01-04T14:00:00Z") => {
 		const page = makePage("content/posts/new.md", `---\n${data}\ntags: [A]\n---\n`);
 
-		return checkPage({ file: page.file, data: page.data, body, bodyStart: 0, type, pages: [old, expiring], root, config, date: new Date("2027-01-04T14:00:00Z") }).map((item) => item.message);
+		return checkPage({ file: page.file, data: page.data, body, bodyStart: 0, type, pages: [old, expiring], root, config, date: new Date(date), now: NOW }).map((item) => item.message);
 	};
 
 	it("finds leftovers in the text, but not in code", () => {
@@ -230,11 +230,19 @@ describe("signs of an unfinished page", () => {
 		assert.deepStrictEqual(check("[a](/gone/) [b](/tags/) [c](/tags/a/)", "title: T"), ["Links to a page that expires before this goes live: Gone", "No page found at /tags/"]);
 	});
 
-	it("mentions covers that are too large for link cards", () => {
+	it("doesn't mind an old post that links to something newer", () => {
+		const target = post("content/posts/now.md", "Now", "2026-12-01");
+		const page = post("content/posts/new.md", "New", "2026-01-01");
+
+		assert.deepStrictEqual(checkPage({ file: page.file, data: { title: "New", tags: ["A"] }, body: "[a](/now/)", bodyStart: 0, type, pages: [old, target], root: "/nowhere", config, date: new Date("2026-01-01"), now: NOW }), []);
+	});
+
+	it("mentions images that are too large to host", () => {
 		const root = tempDir();
 
-		write(root, { "assets/big.png": "x".repeat(1024 * 1024 + 1), "assets/small.png": "x" });
-		assert.match(check("![A](/big.png)", "title: T\nimages: [/big.png, /small.png]", root).join(), /^big\.png is 1\.0 MB\. Link cards on Bluesky leave out covers over 1 MB$/);
+		write(root, { "assets/big.png": "", "assets/cover.png": "x".repeat(2 * 1024 * 1024) });
+		fs.truncateSync(path.join(root, "assets/big.png"), 26 * 1024 * 1024);
+		assert.deepStrictEqual(check("![A](/big.png)", "title: T\nimages: [/cover.png]", root), ["big.png is 26.0 MB, which is more than some hosts accept"]);
 		fs.rmSync(root, { recursive: true });
 	});
 });

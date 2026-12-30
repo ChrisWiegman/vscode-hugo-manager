@@ -78,8 +78,6 @@ const DEFAULT_TIME = "08:00";
 const MIB = 1024 * 1024;
 /** Largest file Cloudflare accepts. */
 const HOST_LIMIT = 25 * MIB;
-/** Largest cover a Bluesky link card can have. */
-const COVER_LIMIT = MIB;
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 /** The days and time someone usually posts, or undefined when there is no clear pattern. */
@@ -248,12 +246,15 @@ export interface CheckInput {
 	config: SiteConfig;
 	date: Date;
 	rules?: FieldRules;
+	now?: Date;
 }
 
 /** Everything worth fixing before a page goes live. Only a missing title or required field stops it. */
 export function checkPage(input: CheckInput): Check[] {
-	const { data, body, bodyStart, type, pages, root, config, date, file, rules } = input;
+	const { data, body, bodyStart, type, pages, root, config, date, file, rules, now = new Date() } = input;
 	const checks: Check[] = [];
+	// Readers of an older page see it as it is now
+	const live = new Date(Math.max(date.getTime(), now.getTime()));
 
 	if (toList(getField(data, ["title"])).length === 0) checks.push({ message: "Add a title before publishing.", field: ["title"], blocks: true });
 
@@ -275,9 +276,9 @@ export function checkPage(input: CheckInput): Check[] {
 			checks.push({ message: `Links to a draft: ${displayTitle(target)}`, offset });
 		} else if (target.status === "expired") {
 			checks.push({ message: `Links to an expired page: ${displayTitle(target)}`, offset });
-		} else if (target.expiryDate && new Date(target.expiryDate) <= date) {
+		} else if (target.expiryDate && new Date(target.expiryDate) <= live) {
 			checks.push({ message: `Links to a page that expires before this goes live: ${displayTitle(target)}`, offset });
-		} else if (target.publishDate && target.file !== file && new Date(target.publishDate) > date) {
+		} else if (target.publishDate && target.file !== file && new Date(target.publishDate) > live) {
 			checks.push({ message: `Links to a page that isn't live until ${shortDay(target.publishDate.slice(0, 10))}: ${displayTitle(target)}`, offset });
 		}
 	}
@@ -289,11 +290,8 @@ export function checkPage(input: CheckInput): Check[] {
 		const size = found ? fs.statSync(found).size : 0;
 		const field = offset === undefined ? type.fields.find((item) => item.kind === "image")?.path : undefined;
 
-		if (size > HOST_LIMIT || (offset === undefined && size > COVER_LIMIT)) {
-			const name = `${path.posix.basename(image.path)} is ${(size / MIB).toFixed(1)} MB`;
-
-			checks.push({ message: size > HOST_LIMIT ? `${name}, which is more than some hosts accept` : `${name}. Link cards on Bluesky leave out covers over 1 MB`, offset, field });
-		}
+		// Themes often make smaller copies, so only a file no host takes is a problem by itself
+		if (size > HOST_LIMIT) checks.push({ message: `${path.posix.basename(image.path)} is ${(size / MIB).toFixed(1)} MB, which is more than some hosts accept`, offset, field });
 
 		if (!isExternal(image.path) && !found) {
 			checks.push({ message: `Image not found: ${image.path}`, offset, field });
