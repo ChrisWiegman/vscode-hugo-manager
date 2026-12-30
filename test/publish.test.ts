@@ -2,7 +2,8 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
 import { readFrontMatter } from "../src/frontMatter";
-import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
+import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, slugify, todayText } from "../src/publish";
+import { replaceLinks } from "../src/links";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, NOW, post, tempDir, write } from "./helpers";
 

@@ -5,6 +5,7 @@ import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conv
 import { localZone } from "./dates";
 import { findRhythm, Rhythm, withDays } from "./publish";
 import { toList } from "./frontMatter";
+import { LinkIndex } from "./links";
 import { SearchIndex } from "./search";
 import { findRemote, lastSent, onlineFiles, Remote, unsentFiles } from "./send";
 import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, nextStatusChange, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
@@ -28,6 +29,7 @@ export class SiteStore implements vscode.Disposable {
 	pages: SitePage[] = [];
 	types: ContentType[] = [];
 	index = new SearchIndex([], "", "");
+	links = new LinkIndex([], { baseUrl: "", basePath: "/", contentDir: "content" });
 	builds: Build[] = [];
 	remote?: Remote;
 	conventions?: Conventions;
@@ -199,6 +201,7 @@ export class SiteStore implements vscode.Disposable {
 			this.pages = pages;
 			this.types = detectTypes(this.root, config, pages);
 			this.index = new SearchIndex(pages, this.mainType?.section ?? "", config.baseUrl);
+			this.links = new LinkIndex(pages, config);
 			this.error = undefined;
 			this.loadedAt = Date.now();
 			this.waitForChange();

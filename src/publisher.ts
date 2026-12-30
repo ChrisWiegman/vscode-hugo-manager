@@ -8,12 +8,13 @@ import { addDays, clockProblem, dayIn, isDay, isTime, longDay, namedDay, shortDa
 import { FrontMatterFold } from "./fold";
 import { Data, EditError, getField, readFrontMatter } from "./frontMatter";
 import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
+import { replaceLinks } from "./links";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
+import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
-import { displayTitle, isBundleFile, isInside, Page, SitePage, toPosix } from "./site";
+import { displayTitle, isBundleFile, isInside, Page, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
 import { ContentType, draftFolderOf, nameInPath } from "./types";
@@ -273,7 +274,7 @@ export class Publisher implements vscode.Disposable {
 		const rules = store.rulesFor(type);
 		const checks: Check[] = mode === "revert" || mode === "save"
 			? []
-			: checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config, date, rules: mode === "publish" || mode === "schedule" ? rules : { required: [], recommended: [...rules.required, ...rules.recommended] } });
+			: checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config, date, links: store.links, rules: mode === "publish" || mode === "schedule" ? rules : { required: [], recommended: [...rules.required, ...rules.recommended] } });
 		const notes: string[] = [];
 
 		if (to !== source && fs.existsSync(path.join(store.root, movedPath(to)))) checks.unshift({ message: `There is already a file at ${to}. Change the path.`, blocks: true });
@@ -308,8 +309,13 @@ export class Publisher implements vscode.Disposable {
 
 		if ((mode === "schedule" || mode === "publish") && page?.status === "scheduled" && page.url && address?.url && !sameUrl(page.url, address.url)) {
 			for (const other of store.pages) {
-				if (other.file !== file && replaceLinks(other.body, page.url, address.url) !== undefined) links.push({ page: other, from: page.url, to: address.url, sends: true });
+				if (other.file !== file && replaceLinks(other.body, page.url, address.url, other, config) !== undefined) links.push({ page: other, from: page.url, to: address.url, sends: true });
 			}
+
+			const named = to === source ? [] : store.links.linksTo(page).filter(({ link }) => link.kind === "ref" || /\.(?:md|markdown)(?:[?#]|$)/i.test(link.destination)).map((item) => displayTitle(item.page));
+
+			// These name the file, so a new address alone doesn't break them
+			if (named.length > 0) checks.push({ message: `Links to this page by its file name, which changes. Check them after this: ${[...new Set(named)].join(", ")}` });
 
 			if (links.length > 0) notes.push(`Links to it are updated in ${links.map((link) => displayTitle(link.page)).join(", ")}.`);
 		}
@@ -425,7 +431,7 @@ export class Publisher implements vscode.Disposable {
 			const current = (await vscode.workspace.openTextDocument(link.page.file)).getText();
 			const start = readFrontMatter(current)?.bodyStart ?? 0;
 
-			add({ name: link.page.source, change: "changed", from: link.page.source, text: current.slice(0, start) + (replaceLinks(current.slice(start), link.from, link.to) ?? current.slice(start)) });
+			add({ name: link.page.source, change: "changed", from: link.page.source, text: current.slice(0, start) + (replaceLinks(current.slice(start), link.from, link.to, link.page, store.config) ?? current.slice(start)) });
 		}
 
 		for (const link of plan.pending) add({ name: link.source, change: "changed", from: link.source });
@@ -495,7 +501,7 @@ export class Publisher implements vscode.Disposable {
 		const links = await Promise.all((this.allLinks(store)[source] ?? []).map(async (link) => {
 			const file = path.join(store.root, link.source);
 
-			return fs.existsSync(file) && linksTo(await committedText(remote, file), link.from) ? link : undefined;
+			return fs.existsSync(file) && linksTo(await committedText(remote, file), link.from, store, file) ? link : undefined;
 		}));
 
 		return links.filter((link) => link !== undefined);
@@ -549,7 +555,7 @@ export class Publisher implements vscode.Disposable {
 
 			if (!isDirty && (own || !changed.has(file))) continue;
 
-			if (own || linksTo(await committedText(remote, file), link.from)) {
+			if (own || linksTo(await committedText(remote, file), link.from, store, file)) {
 				found.add(titleOf(file));
 			} else {
 				link.sends = false;
@@ -625,7 +631,7 @@ export class Publisher implements vscode.Disposable {
 			const change = id === "sendToday" ? result.changeWithToday ?? result.change : result.change;
 
 			if (mode !== "send") {
-				const steps = result.links.map((link) => linkStep(link, () => updated.push(link)));
+				const steps = result.links.map((link) => linkStep(link, store.config!, () => updated.push(link)));
 
 				// The confirmation belongs to the new path from here on
 				await this.fold.keep(vscode.Uri.file(file), () => changePage(new EditorHost(store, file), result.source, result.to, change, steps));
@@ -729,8 +735,8 @@ function imagesOf(store: SiteStore, file: string, body: string, data: Data): str
 		.filter((image) => image !== undefined);
 }
 
-function linksTo(text: string | undefined, url: string): boolean {
-	return text !== undefined && replaceLinks(text.slice(readFrontMatter(text)?.bodyStart ?? 0), url, url) !== undefined;
+function linksTo(text: string | undefined, url: string, store: SiteStore, file: string): boolean {
+	return text !== undefined && replaceLinks(text.slice(readFrontMatter(text)?.bodyStart ?? 0), url, url, store.pageFor(file), store.config) !== undefined;
 }
 
 async function hashOf(file: string): Promise<string> {
@@ -765,7 +771,7 @@ function messageFor(mode: CardMode, result: Result, type: ContentType | undefine
 }
 
 /** Updates links in another page, leaving edits that aren't saved there unsaved. */
-function linkStep(link: Result["links"][number], onSaved: () => void): Step {
+function linkStep(link: Result["links"][number], config: SiteConfig, onSaved: () => void): Step {
 	let before: string | undefined;
 	let saved = false;
 
@@ -774,7 +780,7 @@ function linkStep(link: Result["links"][number], onSaved: () => void): Step {
 			const document = await vscode.workspace.openTextDocument(link.page.file);
 			const text = document.getText();
 			const start = readFrontMatter(text)?.bodyStart ?? 0;
-			const updated = replaceLinks(text.slice(start), link.from, link.to);
+			const updated = replaceLinks(text.slice(start), link.from, link.to, link.page, config);
 
 			if (updated === undefined) return;
 

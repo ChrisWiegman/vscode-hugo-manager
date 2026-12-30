@@ -3,6 +3,7 @@ import * as path from "path";
 import { addDays, dateIn, Day, dayIn, formatLike, isTime, localZone, shortDay, timeIn, weekday } from "./dates";
 import { Data, DateText, getField, setField, toList } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage, withoutCode } from "./images";
+import { headingIds, LinkIndex } from "./links";
 import { sameUrl } from "./search";
 import { displayTitle, isBundleFile, SiteConfig, SitePage } from "./site";
 import { usualSpelling } from "./terms";
@@ -246,12 +247,15 @@ export interface CheckInput {
 	config: SiteConfig;
 	date: Date;
 	rules?: FieldRules;
+	/** Made when it's left out, which takes a while on a large site. */
+	links?: LinkIndex;
 	now?: Date;
 }
 
 /** Everything worth fixing before a page goes live. Only a missing title or required field stops it. */
 export function checkPage(input: CheckInput): Check[] {
-	const { data, body, bodyStart, type, pages, root, config, date, file, rules, now = new Date() } = input;
+	const { data, body, bodyStart, type, pages, root, config, date, file, rules, links, now = new Date() } = input;
+	const self = pages.find((page) => page.file === file) ?? { url: "", source: path.relative(root, file).split(path.sep).join("/") };
 	const checks: Check[] = [];
 	// Readers of an older page see it as it is now
 	const live = new Date(Math.max(date.getTime(), now.getTime()));
@@ -266,20 +270,28 @@ export function checkPage(input: CheckInput): Check[] {
 
 	checks.push(...contentChecks(input));
 
-	for (const link of internalLinks(body)) {
-		const target = pages.find((page) => page.url && sameUrl(page.url, link.url));
+	for (const link of (links ?? new LinkIndex(pages, config)).from(self, body)) {
+		const { target, url, fragment } = link;
 		const offset = bodyStart + link.offset;
 
 		if (!target) {
-			if (!isOtherFile(link.url, root, config, pages)) checks.push({ message: `No page found at ${link.url}`, offset });
+			if (link.kind === "ref") {
+				checks.push({ message: `No page found for ref “${link.destination}”, which stops Hugo`, offset });
+			} else if (url !== undefined && !isOtherFile(url, root, config, pages)) {
+				checks.push({ message: `No page found at ${url}`, offset });
+			}
+		} else if (target.file === file) {
+			if (fragment && lacksHeading(body, fragment)) checks.push({ message: `No heading called #${fragment} on this page`, offset });
 		} else if (target.status === "draft") {
 			checks.push({ message: `Links to a draft: ${displayTitle(target)}`, offset });
 		} else if (target.status === "expired") {
 			checks.push({ message: `Links to an expired page: ${displayTitle(target)}`, offset });
 		} else if (target.expiryDate && new Date(target.expiryDate) <= live) {
 			checks.push({ message: `Links to a page that expires before this goes live: ${displayTitle(target)}`, offset });
-		} else if (target.publishDate && target.file !== file && new Date(target.publishDate) > live) {
+		} else if (target.publishDate && new Date(target.publishDate) > live) {
 			checks.push({ message: `Links to a page that isn't live until ${shortDay(target.publishDate.slice(0, 10))}: ${displayTitle(target)}`, offset });
+		} else if (fragment && target.kind === "page" && lacksHeading(target.body, fragment)) {
+			checks.push({ message: `No heading called #${fragment} in ${displayTitle(target)}`, offset });
 		}
 	}
 
@@ -301,6 +313,22 @@ export function checkPage(input: CheckInput): Check[] {
 	}
 
 	return checks;
+}
+
+/** Shortcodes and scripts can add places to link to, so only a page without them is sure to lack one. */
+function lacksHeading(body: string, fragment: string): boolean {
+	if (body.includes("{{") || fragment.startsWith(":~:")) return false;
+
+	let id = fragment;
+
+	try {
+		id = decodeURIComponent(fragment);
+	} catch {
+		// Compared as it is written
+	}
+
+	// Footnotes are numbered by Hugo
+	return !/^fn(?:ref)?\d*:/.test(id) && !headingIds(body).has(id);
 }
 
 /** Signs in the page itself that it isn't finished. */
@@ -330,15 +358,6 @@ function contentChecks({ data, body, bodyStart, pages, file, config, type }: Che
 	return checks;
 }
 
-/** Links to pages of the site, by root-relative URL. */
-export function internalLinks(body: string): { url: string; offset: number }[] {
-	const text = withoutCode(body);
-
-	return [...text.matchAll(/(!?)\[(?:[^[\]\\]|\\.|!?\[[^\]]*\](?:\([^)]*\))?)*\]\(\s*<?(\/(?!\/)[^\s)>]*)/g)]
-		.filter((match) => match[1] !== "!")
-		.map((match) => ({ url: match[2].replace(/[?#].*$/, "") || "/", offset: match.index }));
-}
-
 /** Links can also go to feeds, files, and the lists Hugo builds, such as a tag. */
 function isOtherFile(url: string, root: string, config: SiteConfig, pages: SitePage[]): boolean {
 	const relative = config.basePath !== "/" && url.startsWith(config.basePath) ? url.slice(config.basePath.length - 1) : url;
@@ -358,23 +377,6 @@ function isOtherFile(url: string, root: string, config: SiteConfig, pages: SiteP
 	// A section has a page of its own even without a file for it. Pagers and aliases can't be told from mistakes
 	return !term && pages.some((page) => page.type === first)
 		|| pages.some((page) => toList(getField(page.data, ["aliases"])).some((alias) => sameUrl(alias.startsWith("/") ? alias : `/${alias}`, relative)));
-}
-
-/** Replaces links to 1 URL, leaving code alone. Returns undefined when there are none. */
-export function replaceLinks(body: string, from: string, to: string): string | undefined {
-	const links = internalLinks(body).filter((link) => sameUrl(link.url, from));
-
-	if (links.length === 0) return undefined;
-
-	let result = body;
-
-	for (const link of links.reverse()) {
-		const at = result.indexOf(`(${link.url}`, link.offset) === -1 ? result.indexOf(link.url, link.offset) : result.indexOf(`(${link.url}`, link.offset) + 1;
-
-		result = result.slice(0, at) + to + result.slice(at + link.url.length);
-	}
-
-	return result;
 }
 
 /** The moment for a day and time picked in the calendar. */

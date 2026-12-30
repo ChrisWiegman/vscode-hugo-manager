@@ -450,7 +450,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		if (type && page?.kind === "page") {
 			const text = document.getText();
 			const date = page.publishDate && new Date(page.publishDate) > new Date() ? new Date(page.publishDate) : new Date();
-			const checks = checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config: store.config, date, rules: store.rulesFor(type) });
+			const checks = checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config: store.config, date, rules: store.rulesFor(type), links: store.links });
 
 			// Links and images in the archive are for a link checker, not for someone fixing a typo
 			state.checks = checks.filter((check) => status === "draft" || status === "scheduled" || check.isEmptyField).map(checkState);

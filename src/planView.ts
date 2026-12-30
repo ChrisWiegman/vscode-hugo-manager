@@ -157,7 +157,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 
 		if (!store?.config || !type) return 0;
 
-		return checkPage({ file: page.file, data: page.data, body: page.body, bodyStart: 0, type, pages: store.pages, root: store.root, config: store.config, date: new Date(page.publishDate ?? page.date ?? Date.now()), rules: store.rulesFor(type) }).length;
+		return checkPage({ file: page.file, data: page.data, body: page.body, bodyStart: 0, type, pages: store.pages, root: store.root, config: store.config, date: new Date(page.publishDate ?? page.date ?? Date.now()), rules: store.rulesFor(type), links: store.links }).length;
 	}
 
 	// --- Changing the plan ---
