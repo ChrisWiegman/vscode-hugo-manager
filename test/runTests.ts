@@ -54,7 +54,7 @@ async function main(): Promise<void> {
 	const workspaceDir = path.join(siteDir, "workspace");
 	const userDataDir = path.join(testDir, "user-data");
 	const settingsDir = path.join(userDataDir, "User");
-	const fakeHugo = path.join(testDir, "fake-hugo.js");
+	const fakeHugo = path.join(siteDir, "fake-hugo.js");
 
 	process.on("exit", () => fs.rmSync(siteDir, { recursive: true, force: true, maxRetries: 3 }));
 	createSite(workspaceDir, path.join(siteDir, "remote.git"));
