@@ -630,7 +630,10 @@ export class Publisher implements vscode.Disposable {
 			const updated: LinkChange[] = [];
 			const change = id === "sendToday" ? result.changeWithToday ?? result.change : result.change;
 
-			if (mode !== "send") {
+			if (mode === "send") {
+				// What was shown includes text that isn't saved yet
+				await new EditorHost(store, file).save();
+			} else {
 				const steps = result.links.map((link) => linkStep(link, store.config!, () => updated.push(link)));
 
 				// The confirmation belongs to the new path from here on

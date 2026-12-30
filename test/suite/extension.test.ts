@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import type { Exports } from "../../src/api";
 import { renameEdit } from "../../src/changeImage";
-import { addDays, dateIn, dayIn, localZone } from "../../src/dates";
+import { addDays, dateIn, dayIn, localZone, weekday } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
 import { listImages } from "../../src/images";
 
@@ -544,6 +544,120 @@ suite("Extension", () => {
 		editor.selection = new vscode.Selection(last, last);
 		await until(() => api.preview.current === file, "back to the page");
 		await vscode.commands.executeCommand("workbench.action.closeEditorsInOtherGroups");
+	});
+
+	test("publishes for 2 weeks across a new year without touching other work", async function() {
+		this.timeout(60_000);
+
+		const site = api.sites.current!;
+		const remote = git("remote", "get-url", "origin");
+		const other = path.join(root, "..", "other");
+		const elsewhere = (name: string, text: string): void => {
+			const there = (...args: string[]): Buffer => execFileSync("git", ["-c", "user.name=Bot", "-c", "user.email=bot@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: other });
+
+			there("pull", "--quiet");
+			fs.writeFileSync(path.join(other, name), text);
+			there("add", "-A");
+			there("commit", "--quiet", "-m", "Update tags");
+			there("push", "--quiet");
+		};
+		const inRemote = (name: string): string => git("show", `origin/main:${name}`);
+		// The first Monday that puts the second week in January, or close to it
+		let monday = `${Number(today.slice(0, 4)) + 1}-12-22`;
+
+		while (weekday(monday) !== 1) monday = addDays(monday, 1);
+
+		const days = [0, 2, 4, 7, 9, 11].map((offset) => addDays(monday, offset));
+		const place = (day: string, i: number): string => `content/posts/${day.slice(0, 4)}/${day.slice(5)}-week-${i}.md`;
+		const address = (day: string, i: number): string => `/${day.slice(0, 4)}/${day.slice(5, 7)}/week-${i}/`;
+		const open = async (name: string): Promise<void> => {
+			await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, name)), { preview: false });
+		};
+		const plan = async (day: string): Promise<void> => {
+			await run("schedule");
+			await api.publisher.adjust({ day, time: "08:00" });
+		};
+
+		execFileSync("git", ["clone", "--quiet", remote, other]);
+		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+
+		// Work that has nothing to do with the posts, partly staged
+		write("notes.txt", "staged\n");
+		git("add", "notes.txt");
+		write("notes.txt", "staged\nnot staged\n");
+		write("README.md", "Being rewritten\n");
+		write("content/drafts/not-ready.md", "---\ntitle: Not Ready\ndraft: true\n---\n\nText\n");
+
+		const work = (): string[] => [git("diff", "--cached"), git("diff"), git("status", "--porcelain")];
+		const before = work();
+
+		for (const [i, day] of days.entries()) {
+			const draft = `content/drafts/week-${i}.md`;
+
+			write(draft, `---\ntitle: Week ${i}\ntags:\n  - A\ndraft: true\n---\n\nText ${i}\n${i === 4 ? `\n[Before](${address(days[2], 2)})\n` : ""}`);
+			await site.refresh();
+			await open(draft);
+			await plan(day);
+
+			// The weekly job of the site commits while the page is being sent
+			if (i === 1) elsewhere("tags.json", "{}\n");
+
+			const hook = i === 2 ? path.join(remote, "hooks", "pre-receive") : i === 3 ? path.join(root, ".git", "hooks", "pre-push") : undefined;
+
+			if (hook) {
+				fs.mkdirSync(path.dirname(hook), { recursive: true });
+
+				// The server refuses, or someone else is first in the middle of a push
+				fs.writeFileSync(hook, i === 2 ? "#!/bin/sh\nexit 1\n" : `#!/bin/sh\nrm -- "$0"\nunset $(git rev-parse --local-env-vars)\ncd '${other}' && git pull -q && echo '{"a":1}' > tags.json && git -c user.name=Bot -c user.email=bot@example.com -c commit.gpgsign=false commit -qam Tags && git push -q\n`, { mode: 0o755 });
+			}
+
+			await api.publisher.confirm("send");
+			await until(() => relative() === place(day, i), `week ${i} moved`);
+
+			if (i === 2) {
+				assert.throws(() => inRemote(place(day, i)));
+				assert.ok(site.unsent.has(path.join(root, place(day, i))));
+				fs.rmSync(hook!);
+				await run("send");
+				await api.publisher.confirm("send");
+			}
+
+			assert.deepStrictEqual(lastSent(), [`A\t${place(day, i)}`], `week ${i}`);
+			assert.deepStrictEqual(work(), before, `other work after week ${i}`);
+		}
+
+		assert.strictEqual(inRemote("tags.json"), "{\"a\":1}");
+
+		// Week 2 moves from December to January, while the page that links to it has typing that isn't saved
+		const moved = addDays(days[5], 3);
+		const linking = place(days[4], 4);
+
+		await open(linking);
+		await active().edit((edit) => edit.insert(active().document.lineAt(active().document.lineCount - 1).range.end, "Typing\n"));
+		await open(place(days[2], 2));
+		await plan(moved);
+		assert.match(message(), /“Week 4” links to this page and has other changes/);
+		await api.publisher.confirm("send");
+		assert.ok(fs.existsSync(path.join(root, place(days[2], 2))), "nothing moved");
+		assert.ok(vscode.workspace.textDocuments.find((document) => document.fileName.endsWith("week-4.md"))!.isDirty);
+
+		await open(linking);
+		await run("send");
+		await api.publisher.confirm("send");
+		assert.match(inRemote(linking), /Typing/);
+		await open(place(days[2], 2));
+		await plan(moved);
+		await api.publisher.confirm("send");
+		await until(() => relative() === place(moved, 2), "moved to January");
+		assert.deepStrictEqual(lastSent(), [`A\t${place(moved, 2)}`, `D\t${place(days[2], 2)}`, `M\t${linking}`].sort());
+		assert.ok(inRemote(linking).includes(`[Before](${address(moved, 2)})`));
+		assert.deepStrictEqual(work(), before);
+		assert.strictEqual(git("rev-parse", "HEAD"), git("rev-parse", "origin/main"));
+
+		fs.rmSync(path.join(root, "content/drafts/not-ready.md"));
+		git("reset", "--quiet", "--", "notes.txt");
+		fs.rmSync(path.join(root, "notes.txt"));
+		await site.refresh();
 	});
 
 	test("keeps pinned pages at the top", async () => {
