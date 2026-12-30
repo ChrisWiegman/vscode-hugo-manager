@@ -81,6 +81,30 @@
 						"enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 					},
 					"markdownDescription": "Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts."
+				},
+				"hugoManager.publish.requiredFields": {
+					"type": "object",
+					"scope": "resource",
+					"default": {},
+					"additionalProperties": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"markdownDescription": "Fields a page needs before it can be published, by section, such as `{ \"posts\": [\"tags\"] }`. Use `pages` for pages outside a section."
+				},
+				"hugoManager.publish.recommendedFields": {
+					"type": "object",
+					"scope": "resource",
+					"default": {},
+					"additionalProperties": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"markdownDescription": "Fields to mention when they're empty, by section, such as `{ \"posts\": [\"description\"] }`. Fields most pages have are always mentioned."
 				}
 			}
 		},

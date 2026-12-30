@@ -9,7 +9,7 @@ import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, Pa
 import { Publisher, saveLabel } from "./publisher";
 import { SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
-import { ContentType, detectFields, emptyUsualFields, Field, termsInUse } from "./types";
+import { ContentType, detectFields, emptyFields, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
 
 const REFRESH_DELAY_MS = 60;
@@ -443,7 +443,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		if (matter?.format === "json") state.readOnly = "JSON front matter can only be edited in the file.";
 
 		state.fields = await this.fieldStates(store, file, type, matter, status);
-		state.missing = type && page?.kind === "page" ? emptyUsualFields(type, data).map((field) => field.label.toLowerCase()) : [];
+		state.missing = type && page?.kind === "page" ? emptyFields(type, data, store.rulesFor(type)).map((field) => field.label.toLowerCase()) : [];
 
 		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
 

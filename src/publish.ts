@@ -5,7 +5,7 @@ import { Data, DateText, getField, setField, toList } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage, withoutCode } from "./images";
 import { sameUrl } from "./search";
 import { displayTitle, isBundleFile, SiteConfig, SitePage } from "./site";
-import { ContentType, draftFolderOf, emptyUsualFields, fillTemplate, nameInPath, usesDate } from "./types";
+import { ContentType, draftFolderOf, emptyFields, FieldRules, fillTemplate, nameInPath, usesDate } from "./types";
 
 /** A name for a file, made from a title. */
 export function slugify(title: string): string {
@@ -235,17 +235,20 @@ export interface CheckInput {
 	root: string;
 	config: SiteConfig;
 	date: Date;
+	rules?: FieldRules;
 }
 
-/** Everything worth fixing before a page goes live. Only a missing title stops it. */
+/** Everything worth fixing before a page goes live. Only a missing title or required field stops it. */
 export function checkPage(input: CheckInput): Check[] {
-	const { data, body, bodyStart, type, pages, root, config, date, file } = input;
+	const { data, body, bodyStart, type, pages, root, config, date, file, rules } = input;
 	const checks: Check[] = [];
 
 	if (toList(getField(data, ["title"])).length === 0) checks.push({ message: "Add a title before publishing.", field: ["title"], blocks: true });
 
-	for (const field of emptyUsualFields(type, data)) {
-		checks.push({ message: `Usually filled in: ${field.label.toLowerCase()}`, field: field.path });
+	for (const field of emptyFields(type, data, rules)) {
+		checks.push(field.required
+			? { message: `Fill in before publishing: ${field.label.toLowerCase()}`, field: field.path, blocks: true }
+			: { message: `Left empty: ${field.label.toLowerCase()}`, field: field.path });
 	}
 
 	for (const link of internalLinks(body)) {

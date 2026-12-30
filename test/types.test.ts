@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import { SitePage } from "../src/site";
-import { detectTypes, draftFolderOf, labelOf, nameInPath, singularOf, termsInUse, typeOfSource } from "../src/types";
+import { detectTypes, emptyFields, draftFolderOf, labelOf, nameInPath, singularOf, termsInUse, typeOfSource } from "../src/types";
 import { makeConfig, makePage, post, tempDir, write } from "./helpers";
 
 function detect(pages: SitePage[], section = "posts", root = "/nowhere") {
@@ -148,5 +148,22 @@ describe("names", () => {
 		const pages = [["B", "A"], ["B"]].map((tags, i) => makePage(`content/posts/${i}.md`, `---\ntags: [${tags.join()}]\n---\n`));
 
 		assert.deepStrictEqual(termsInUse(pages, "tags"), ["B", "A"]);
+	});
+});
+
+describe("emptyFields", () => {
+	const usual = Array.from({ length: 4 }, (_, i) => post(`content/posts/${i}.md`, `T${i}`, `2026-01-0${i + 1}`, ["tags: [A]"]));
+	const type = detectTypes("/nowhere", makeConfig(), usual).find((item) => item.isMain)!;
+	const names = (data: Record<string, unknown>, required: string[] = [], recommended: string[] = []) => emptyFields(type, data, { required, recommended }).map((field) => `${field.label}${field.required ? "!" : ""}`);
+
+	it("mentions what most pages have and what this one leaves blank", () => {
+		assert.deepStrictEqual(names({ title: "", description: "", tags: ["A"], images: [null], date: "" }), ["Description", "Images"]);
+		assert.deepStrictEqual(names({ title: "A" }), ["Tags"]);
+		assert.deepStrictEqual(names({ title: "A", tags: ["A"], toc: false, weight: 0 }), []);
+	});
+
+	it("puts required fields first and never repeats one", () => {
+		assert.deepStrictEqual(names({ title: "A" }, ["categories", "tags"], ["description", "tags"]), ["Categories!", "Tags!", "Description"]);
+		assert.deepStrictEqual(names({ title: "A", Tags: ["A"] }, ["tags"], ["cover.image"]), ["Cover image"]);
 	});
 });

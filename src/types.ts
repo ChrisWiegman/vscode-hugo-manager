@@ -70,7 +70,7 @@ export function singularOf(label: string): string {
 	return label.replace(/ies$/i, "y").replace(/(x|ch|sh)es$/i, "$1").replace(/s$/i, "");
 }
 
-function fieldLabel(names: string[]): string {
+export function fieldLabel(names: string[]): string {
 	const words = names.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").toLowerCase();
 
 	return words[0].toUpperCase() + words.slice(1);
@@ -363,6 +363,47 @@ export function termsInUse(pages: SitePage[], taxonomy: string): string[] {
 	return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([term]) => term);
 }
 
-export function emptyUsualFields(type: ContentType, data: Data): Field[] {
-	return type.fields.filter((field) => field.usual && field.kind !== "date" && field.kind !== "readonly" && field.path[0].toLowerCase() !== "title" && toList(getField(data, field.path)).length === 0);
+/** Fields a site asks for, on top of what its pages usually have. */
+export interface FieldRules {
+	/** Stop a page from being published. */
+	required: string[];
+	/** Are only mentioned. */
+	recommended: string[];
+}
+
+export const NO_RULES: FieldRules = { required: [], recommended: [] };
+
+export interface EmptyField {
+	path: string[];
+	label: string;
+	required: boolean;
+}
+
+/**
+ * Fields worth filling in: the required ones, then the recommended ones, those most pages have and those
+ * this page has but leaves empty. The title is checked by itself.
+ */
+export function emptyFields(type: ContentType, data: Data, rules = NO_RULES): EmptyField[] {
+	const found = new Map<string, EmptyField>();
+	const add = (path: string[], required: boolean): void => {
+		const id = path.join(".").toLowerCase();
+
+		if (id !== "title" && !found.has(id) && toList(getField(data, path)).every((value) => value.trim() === "")) found.set(id, { path, label: fieldLabel(path), required });
+	};
+	// Values such as a list of objects can't be judged
+	const isPlain = (value: unknown): boolean => value === null || value === "" || (Array.isArray(value) && value.every((item) => item === null || item === ""));
+
+	for (const name of rules.required) add(name.split("."), true);
+
+	for (const name of rules.recommended) add(name.split("."), false);
+
+	for (const field of type.fields) {
+		if (field.usual && field.kind !== "date" && field.kind !== "readonly") add(field.path, false);
+	}
+
+	for (const [name, value] of Object.entries(data)) {
+		if (name.toLowerCase() !== type.dateField.toLowerCase() && isPlain(value)) add([name], false);
+	}
+
+	return [...found.values()];
 }

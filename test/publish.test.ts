@@ -138,6 +138,16 @@ describe("text of a published page", () => {
 	});
 });
 
+describe("required fields", () => {
+	it("stop a page from being published", () => {
+		const page = makePage("content/posts/new.md", "---\ntitle: T\n---\nText");
+		const type = detectTypes("/nowhere", makeConfig(), []).find((item) => item.isMain)!;
+		const checks = checkPage({ file: page.file, data: page.data, body: "Text", bodyStart: 0, type, pages: [], root: "/nowhere", config: makeConfig(), date: new Date(), rules: { required: ["tags"], recommended: ["description"] } });
+
+		assert.deepStrictEqual(checks.map((check) => [check.message, check.blocks ?? false]), [["Fill in before publishing: tags", true], ["Left empty: description", false]]);
+	});
+});
+
 describe("checkPage", () => {
 	const pages = [
 		post("content/posts/live.md", "Live", "2026-01-01", ["description: D", "tags: [A]"]),

@@ -4,10 +4,11 @@ import { Build, findBuilds, waitsForBuild } from "./builds";
 import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conventions";
 import { localZone } from "./dates";
 import { findRhythm, Rhythm, withDays } from "./publish";
+import { toList } from "./frontMatter";
 import { SearchIndex } from "./search";
 import { findRemote, lastSent, onlineFiles, Remote, unsentFiles } from "./send";
 import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, nextStatusChange, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
-import { ContentType, detectTypes, typeOfSource } from "./types";
+import { ContentType, detectTypes, FieldRules, typeOfSource } from "./types";
 
 const CONTENT = "**/*.{md,markdown,html,adoc,org,rst}";
 const RELOAD_DELAY_MS = 250;
@@ -95,6 +96,17 @@ export class SiteStore implements vscode.Disposable {
 		if (!this.remote || page?.status !== "published" || !page.publishDate || this.unsent.has(page.file)) return undefined;
 
 		return waitsForBuild(this.builds, new Date(page.publishDate), this.sentAt, new Date());
+	}
+
+	/** What the settings and the site's own conventions ask of a type of content. */
+	rulesFor(type: ContentType): FieldRules {
+		const chosen = (name: string): string[] => toList((this.setting(`publish.${name}`) as Record<string, unknown> | undefined)?.[type.section || "pages"]);
+		// Without short notes, hugo-publish refuses a post that lacks these
+		const asPost = this.conventions && !this.conventions.hasNotes && type.folder === this.conventions.postsDir
+			? ["categories", "tags"].filter((name) => this.config?.taxonomies.some((taxonomy) => taxonomy.toLowerCase() === name))
+			: [];
+
+		return { required: [...new Set([...asPost, ...chosen("requiredFields")])], recommended: chosen("recommendedFields") };
 	}
 
 	setting(name: string): unknown {

@@ -594,7 +594,7 @@ function render(): void {
 	main.toggleAttribute("inert", Boolean(state.readOnly));
 	fill(
 		bottom,
-		!card && state.missing.length > 0 && h("p", { class: "hint" }, `Usually filled in: ${state.missing.join(", ")}`),
+		!card && state.missing.length > 0 && h("p", { class: "hint" }, `Left empty: ${state.missing.join(", ")}`),
 		!card && state.actions.length > 0 && h("div", { class: "buttons" }, ...state.actions.map((item) => button(item, () => {
 			for (const field of fields.values()) field.flush();
 

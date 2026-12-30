@@ -52,6 +52,8 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 | `hugoManager.schedule.defaultTime` | Empty | Time to start with when scheduling, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear. |
 | `hugoManager.schedule.timeZone` | Empty | Time zone for dates, such as `America/Chicago`. When empty, it's the one in the site's `.hugo-tools.json` or Hugo config, or the one of your computer. |
 | `hugoManager.schedule.days` | Empty | Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts. |
+| `hugoManager.publish.requiredFields` | Empty | Fields a page needs before it can be published, by section, such as `{ "posts": ["tags"] }`. Use `pages` for pages outside a section. |
+| `hugoManager.publish.recommendedFields` | Empty | Fields to mention when they're empty, by section. Fields most pages have are always mentioned. |
 
 ## Known limits
 

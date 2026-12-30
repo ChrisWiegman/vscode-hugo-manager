@@ -267,9 +267,11 @@ export class Publisher implements vscode.Disposable {
 			address = await predictPage(hugoPath(), store.root, config, to, change(text));
 		}
 
+		// Fixing a typo in an old page shouldn't have to wait for a field it never had
+		const rules = store.rulesFor(type);
 		const checks: Check[] = mode === "revert" || mode === "save"
 			? []
-			: checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config, date });
+			: checkPage({ file, data, body: matter ? text.slice(matter.bodyStart) : text, bodyStart: matter?.bodyStart ?? 0, type, pages: store.pages, root: store.root, config, date, rules: mode === "publish" || mode === "schedule" ? rules : { required: [], recommended: [...rules.required, ...rules.recommended] } });
 		const notes: string[] = [];
 
 		if (to !== source && fs.existsSync(path.join(store.root, movedPath(to)))) checks.unshift({ message: `There is already a file at ${to}. Change the path.`, blocks: true });
