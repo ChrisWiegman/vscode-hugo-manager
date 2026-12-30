@@ -3,6 +3,7 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import type { Exports } from "../../src/api";
 import { renameEdit } from "../../src/changeImage";
 import { addDays, dateIn, dayIn, localZone } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
@@ -11,7 +12,7 @@ import { listImages } from "../../src/images";
 const EXTENSION_ID = "chriswiegman.vscode-hugo-manager";
 
 suite("Extension", () => {
-	let api: TestApi;
+	let api: TestApi & Exports;
 	let root: string;
 
 	const git = (...args: string[]): string => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -31,7 +32,7 @@ suite("Extension", () => {
 	}
 
 	suiteSetup(async () => {
-		const ext = vscode.extensions.getExtension<TestApi>(EXTENSION_ID);
+		const ext = vscode.extensions.getExtension<TestApi & Exports>(EXTENSION_ID);
 
 		assert.ok(ext, `Extension ${EXTENSION_ID} not found`);
 		api = await ext.activate();
@@ -483,6 +484,26 @@ suite("Extension", () => {
 		fs.rmSync(path.join(root, "assets"), { recursive: true });
 		fs.rmSync(path.join(root, "content/with-image.md"));
 		await site.refresh();
+	});
+
+	test("shares its pages with other extensions, which can only read them", async () => {
+		const shared = api.getApi(1);
+		const file = vscode.Uri.file(path.join(root, "content/about.md"));
+		const pages = (await shared.getPages(file))!;
+
+		assert.ok(pages.some((page) => page.title === "About" && page.isMain && page.source === "content/about.md"));
+		assert.ok(pages.every((page, i) => i === 0 || (page.date ?? "") <= (pages[i - 1].date ?? "")));
+		assert.throws(() => (pages as unknown[]).push({}));
+		assert.strictEqual(await shared.getPages(file), pages, "Nothing is worked out twice");
+		assert.strictEqual(await shared.getPages(vscode.Uri.file("/elsewhere/a.md")), undefined);
+		assert.strictEqual(api.getApi(2), undefined);
+
+		let changes = 0;
+		const listener = shared.onDidChange(() => changes++);
+
+		await api.sites.current!.refresh();
+		listener.dispose();
+		assert.ok(changes > 0);
 	});
 
 	test("keeps pinned pages at the top", async () => {

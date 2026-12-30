@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { Addresses } from "./addresses";
+import { Exports, makeExports } from "./api";
 import { ContentTree } from "./contentTree";
 import { DetailsView } from "./detailsView";
 import { findPage, linkToPage } from "./findPage";
@@ -25,7 +26,7 @@ export interface TestApi {
 	imagePaste: ImagePaste;
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<TestApi | undefined> {
+export async function activate(context: vscode.ExtensionContext): Promise<Exports & Partial<TestApi>> {
 	const log = vscode.window.createOutputChannel("Hugo Manager", { log: true });
 	const sites = new SiteManager(log);
 	const addresses = new Addresses();
@@ -157,7 +158,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 	await details.restore();
 	await fold.opened(vscode.window.activeTextEditor);
 
-	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher, plan, tree, imagePaste } : undefined;
+	const shared = makeExports(sites, context.subscriptions);
+
+	return context.extensionMode === vscode.ExtensionMode.Test ? { ...shared, sites, publisher, plan, tree, imagePaste } : shared;
 }
 
 /** Commands get a file from the editor title and a row from the content list. */
