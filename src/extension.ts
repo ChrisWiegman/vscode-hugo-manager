@@ -8,6 +8,7 @@ import { ImageBrowser, ImageRequest } from "./imageBrowser";
 import { CardMode } from "./messages";
 import { newOther, newPost } from "./newPage";
 import { cleanUp } from "./overlay";
+import { PlanView } from "./planView";
 import { Preview } from "./preview";
 import { Publisher } from "./publisher";
 import { activeFile, SiteManager, SiteStore } from "./siteStore";
@@ -17,6 +18,7 @@ import { errorText } from "./ui";
 export interface TestApi {
 	sites: SiteManager;
 	publisher: Publisher;
+	plan: PlanView;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestApi | undefined> {
@@ -27,6 +29,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 	const publisher = new Publisher(addresses, fold, context.workspaceState, log);
 	const tree = new ContentTree(sites, context.workspaceState);
 	const details = new DetailsView(context.extensionUri, sites, addresses, publisher, fold, context.workspaceState, log);
+	const plan = new PlanView(sites, context.workspaceState, {
+		schedule: (file, day) => details.startCard("schedule", vscode.Uri.file(file), day),
+		open: async (file) => {
+			await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+			await details.show("title");
+		},
+	});
 	const preview = new Preview(context.extensionUri, sites, log);
 	const images = new ImageBrowser(context.extensionUri, sites);
 
@@ -68,6 +77,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		publisher,
 		tree,
 		details,
+		plan,
 		preview,
 		images,
 		register("find", () => withSite(findPage)),
@@ -80,6 +90,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		register("new", () => openNew(newPost)),
 		register("newOther", () => openNew(newOther)),
 		register("groupBy", (node?: Parameters<ContentTree["groupBy"]>[0]) => tree.groupBy(node)),
+		register("fillDay", (target?: unknown) => plan.fillDay(target)),
+		register("planPage", (target?: unknown) => plan.planPage(target)),
+		register("skipDay", (target?: unknown) => plan.skip(target, true)),
+		register("unskipDay", (target?: unknown) => plan.skip(target, false)),
+		register("releaseDay", (target?: unknown) => plan.release(target)),
 		register("showDetails", () => details.show()),
 		register("toggleFrontMatter", () => fold.toggle()),
 		register("publish", card("publish")),
@@ -117,7 +132,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 	await details.restore();
 	await fold.opened(vscode.window.activeTextEditor);
 
-	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher } : undefined;
+	return context.extensionMode === vscode.ExtensionMode.Test ? { sites, publisher, plan } : undefined;
 }
 
 /** Commands get a file from the editor title and a row from the content list. */

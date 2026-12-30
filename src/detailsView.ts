@@ -1,11 +1,12 @@
 import * as vscode from "vscode";
 import { AddressChange, Addresses } from "./addresses";
-import { dateIn, dayIn, formatLike, longDay, timeIn } from "./dates";
+import { dateIn, dayIn, formatLike, longDay, namedDay, timeIn } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
 import { listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageState, ToDetails } from "./messages";
+import { pencilledDay } from "./planner";
 import { checkPage } from "./publish";
 import { checkState, Publisher, saveLabel } from "./publisher";
 import { SitePage } from "./site";
@@ -120,7 +121,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	}
 
 	/** Opens the confirmation for the page. */
-	async startCard(mode: CardMode, uri?: vscode.Uri): Promise<void> {
+	async startCard(mode: CardMode, uri?: vscode.Uri, day?: string): Promise<void> {
 		const target = uri ?? activeFile() ?? (this.file ? vscode.Uri.file(this.file) : undefined);
 		const store = this.sites.contentStore(target);
 
@@ -135,7 +136,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		await this.edits;
 		await this.show();
-		await this.publisher.start(store, target.fsPath, mode);
+		await this.publisher.start(store, target.fsPath, mode, day);
 	}
 
 	private follow(): void {
@@ -428,7 +429,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				file,
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,
-				statusText: waitText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
+				statusText: waitText(store, page) ?? pencilText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
 				backup: describeBackup(backup, isDraft, store.remote?.host),
 				address: page?.url,
 				addressIsLive: page?.status === "published" && !store.waitOf(page),
@@ -560,6 +561,12 @@ function waitText(store: SiteStore, page: SitePage | undefined): string | undefi
 	if (!wait) return undefined;
 
 	return wait.until ? `Due, waiting for the build around ${timeIn(wait.until, store.zone)}` : "Due, waiting for the site to be built";
+}
+
+function pencilText(store: SiteStore, page: SitePage | undefined): string | undefined {
+	const day = page && pencilledDay(page, store.zone, dayIn(new Date(), store.zone));
+
+	return day && `Draft, pencilled in for ${namedDay(day)}`;
 }
 
 function statusText(status: string, date: string | undefined, zone: string): string {

@@ -164,6 +164,11 @@ export function publishText(text: string, data: Data, type: ContentType, config:
 	return setField(result, ["draft"], type.writesDraftFalse || forceDraftField ? false : undefined);
 }
 
+/** Writes a date the way other pages of the type do. */
+export function dateLike(type: ContentType, date: Date, config: SiteConfig, zone: string): string {
+	return formatLike(type.dateExample, date, config.timeZone, zone);
+}
+
 /**
  * The text of a draft for the preview. Without a date, Hugo would show it in the year 1 and give all such
  * drafts the same kind of address, so it gets the current one. Only where other pages have dates too.

@@ -37,6 +37,15 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Pages can get today's date when you update them,** which suits a page that says when it last changed. **Update** alone leaves the date as it is.
 - **Without a Git remote,** publishing changes the file and leaves the rest to you.
 
+## Planning
+
+**The Publishing view appears once you post on regular days or schedule something.** If you do neither, you never see it.
+
+- **It shows the next 4 weeks:** what's live, what's scheduled and which of your usual days are still open.
+- **Select an open day** to start a draft for it, give it a draft you already have or skip it.
+- **A pencilled-in page is still a draft.** The day is kept in the date field of its front matter, and nothing is published until you schedule it. `hugo-publish` replaces that date.
+- **Drag a page to another day,** or right-click it and use **Pick a Day…**. A scheduled page goes through the usual confirmation.
+
 ## Requirements
 
 - **[Hugo](https://gohugo.io/installation/)**, installed locally.

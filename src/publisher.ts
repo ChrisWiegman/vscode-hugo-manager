@@ -128,7 +128,7 @@ export class Publisher implements vscode.Disposable {
 	}
 
 	/** Opens the confirmation for a page. */
-	async start(store: SiteStore, file: string, mode: CardMode): Promise<void> {
+	async start(store: SiteStore, file: string, mode: CardMode, day?: string): Promise<void> {
 		await store.ready();
 
 		const { zone } = store;
@@ -142,12 +142,14 @@ export class Publisher implements vscode.Disposable {
 
 		if (mode === "schedule") {
 			const type = store.typeFor(file);
-			const own = page?.status === "scheduled" && page.publishDate ? new Date(page.publishDate) : undefined;
+			// A draft can be pencilled in for a day
+			const date = page?.status === "scheduled" ? page.publishDate : page?.status === "draft" ? page.date : undefined;
+			const own = date && dayIn(new Date(date), zone) >= today ? new Date(date) : undefined;
 			const rhythm = store.rhythmOf(type);
 			const free = rhythm && nextFreeDay(rhythm, new Set(plannedDays(type?.pages ?? [], zone).keys()), today);
 
-			plan.suggested = !own && free !== undefined;
-			plan.day = own ? dayIn(own, zone) : free ?? addDays(today, 1);
+			plan.suggested = !day && !own && free !== undefined;
+			plan.day = day ?? (own ? dayIn(own, zone) : free ?? addDays(today, 1));
 			plan.time = own ? timeIn(own, zone) : defaultTime(store.setting("schedule.defaultTime"), rhythm);
 		}
 

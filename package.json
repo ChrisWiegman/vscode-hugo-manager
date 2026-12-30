@@ -78,7 +78,15 @@
 					"uniqueItems": true,
 					"items": {
 						"type": "string",
-						"enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+						"enum": [
+							"mon",
+							"tue",
+							"wed",
+							"thu",
+							"fri",
+							"sat",
+							"sun"
+						]
 					},
 					"markdownDescription": "Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts."
 				},
@@ -197,6 +205,33 @@
 				"title": "Browse Images",
 				"category": "Hugo Manager",
 				"icon": "$(file-media)"
+			},
+			{
+				"command": "hugoManager.fillDay",
+				"title": "Fill the Next Open Day…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.planPage",
+				"title": "Pick a Day…",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.skipDay",
+				"title": "Skip This Day",
+				"category": "Hugo Manager",
+				"icon": "$(circle-slash)"
+			},
+			{
+				"command": "hugoManager.unskipDay",
+				"title": "Don't Skip This Day",
+				"category": "Hugo Manager",
+				"icon": "$(circle-large-outline)"
+			},
+			{
+				"command": "hugoManager.releaseDay",
+				"title": "Take Off the Plan",
+				"category": "Hugo Manager"
 			}
 		],
 		"keybindings": [
@@ -259,6 +294,13 @@
 					"id": "hugoManager.content",
 					"name": "Content",
 					"when": "hugoManager.hasSite",
+					"icon": "assets/sidebar-icon.svg"
+				},
+				{
+					"id": "hugoManager.plan",
+					"name": "Publishing",
+					"when": "hugoManager.hasSite && hugoManager.hasPlan",
+					"visibility": "collapsed",
 					"icon": "assets/sidebar-icon.svg"
 				}
 			],
@@ -344,6 +386,26 @@
 				{
 					"command": "hugoManager.browseImages",
 					"when": "hugoManager.isContent"
+				},
+				{
+					"command": "hugoManager.fillDay",
+					"when": "hugoManager.hasPlan"
+				},
+				{
+					"command": "hugoManager.planPage",
+					"when": "hugoManager.isContent && hugoManager.hasPlan"
+				},
+				{
+					"command": "hugoManager.skipDay",
+					"when": "false"
+				},
+				{
+					"command": "hugoManager.unskipDay",
+					"when": "false"
+				},
+				{
+					"command": "hugoManager.releaseDay",
+					"when": "false"
 				}
 			],
 			"view/title": [
@@ -403,6 +465,41 @@
 					"command": "hugoManager.revert",
 					"when": "view == hugoManager.content && viewItem =~ /^page\\.(scheduled|published|expired)$/",
 					"group": "2_publish@3"
+				},
+				{
+					"command": "hugoManager.skipDay",
+					"when": "view == hugoManager.plan && viewItem == open",
+					"group": "inline"
+				},
+				{
+					"command": "hugoManager.unskipDay",
+					"when": "view == hugoManager.plan && viewItem == skipped",
+					"group": "inline"
+				},
+				{
+					"command": "hugoManager.planPage",
+					"when": "view == hugoManager.plan && viewItem =~ /^plan\\.(draft|pencilled|scheduled)$/",
+					"group": "2_plan@1"
+				},
+				{
+					"command": "hugoManager.releaseDay",
+					"when": "view == hugoManager.plan && viewItem == plan.pencilled",
+					"group": "2_plan@2"
+				},
+				{
+					"command": "hugoManager.schedule",
+					"when": "view == hugoManager.plan && viewItem =~ /^plan\\.(draft|pencilled)$/",
+					"group": "2_plan@3"
+				},
+				{
+					"command": "hugoManager.preview",
+					"when": "view == hugoManager.plan && viewItem =~ /^plan\\./",
+					"group": "1_open@1"
+				},
+				{
+					"command": "hugoManager.planPage",
+					"when": "view == hugoManager.content && viewItem == page.draft && hugoManager.hasPlan",
+					"group": "2_publish@0"
 				}
 			],
 			"editor/context": [

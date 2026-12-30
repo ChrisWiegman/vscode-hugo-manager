@@ -375,4 +375,32 @@ suite("Extension", () => {
 		assert.notStrictEqual(active().document.uri.fsPath, one);
 		assert.ok(fs.existsSync(one));
 	});
+
+	test("pencils a draft in without publishing it, and schedules a page that is dragged", async () => {
+		const { plan, sites } = api;
+		const file = path.join(root, "content/drafts/plan-me.md");
+		const site = sites.current!;
+
+		write("content/drafts/plan-me.md", "---\ntitle: Plan Me\ndraft: true\n---\n\nText\n");
+		await site.refresh();
+		await plan.move(file, third);
+		assert.match(fs.readFileSync(file, "utf8"), new RegExp(`^date: ${third}T`, "m"));
+		assert.match(fs.readFileSync(file, "utf8"), /^draft: true$/m);
+		assert.strictEqual(site.pageFor(file)?.status, "draft");
+
+		// Its own day is what scheduling starts with
+		await vscode.window.showTextDocument(vscode.Uri.file(file));
+		await run("schedule");
+		assert.strictEqual(api.publisher.cardFor(file)?.calendar?.day, third);
+		api.publisher.cancel();
+		await plan.release({ page: site.pageFor(file) });
+		assert.doesNotMatch(fs.readFileSync(file, "utf8"), /^date:/m);
+
+		const planned = path.join(root, placeOf(first));
+
+		await plan.move(planned, second);
+		assert.strictEqual(api.publisher.cardFor(planned)?.calendar?.day, second);
+		assert.ok(fs.existsSync(planned));
+		api.publisher.cancel();
+	});
 });
