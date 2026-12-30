@@ -18,6 +18,7 @@ Open your site folder in VS Code, trust it and select **Hugo Manager** in the ac
 | Change the title, tags and other fields | Use the **Details** panel beside the editor |
 | Publish or schedule | Press the button in the Details panel, check what will happen and confirm |
 | Keep a draft online without publishing it | **Save Draft to GitHub** in the Details panel |
+| Write without distractions | **Start Writing Mode** in the **…** menu above the editor. Press `Escape` twice to leave |
 | See the page | Press the preview button above the editor or `Cmd+K V` |
 | Reuse an image | `Cmd+Alt+I` or right-click while writing, or press **Reuse…** on an image field |
 
@@ -29,6 +30,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **The file is the only place anything is kept.** Changing a field changes that field and nothing else, including your comments, quotes and the order of the fields.
 - **Tags are suggested** from what you wrote and what usually goes together. **Rename a Tag or Category** changes one everywhere, and shows every change first.
 - **Related pages are listed** at the bottom of the Details panel, with a button to insert a link. So are the pages that link to this one.
+- **Writing mode is VS Code's Zen Mode** with the front matter folded. An open preview stays beside the text, and everything is back in place when you leave. The `zenMode` settings change what it hides.
 - **The Details panel counts for you:** the characters in the title and description, how much you wrote since you opened the page and how long it takes to read.
 - **The preview is your real site,** with drafts and scheduled pages. It updates while you type, before you save. On site pages it replaces VS Code's Markdown preview.
 - **Live addresses are protected.** If an edit would change the URL of a published page, the extension keeps the old one or redirects it.

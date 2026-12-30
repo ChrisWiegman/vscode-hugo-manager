@@ -86,6 +86,13 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 		}
 	}
 
+	/** Folds the front matter unless it already is. */
+	async close(): Promise<void> {
+		const editor = vscode.window.activeTextEditor;
+
+		if (editor && this.applies(editor) && !this.isFolded(editor) && !readFrontMatter(editor.document.getText())?.error) await this.fold(editor);
+	}
+
 	async unfold(editor: vscode.TextEditor): Promise<void> {
 		if (this.isFolded(editor)) await vscode.commands.executeCommand("editor.unfold", { selectionLines: [0], levels: 1 });
 	}

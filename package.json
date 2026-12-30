@@ -159,6 +159,16 @@
 				"icon": "$(fold)"
 			},
 			{
+				"command": "hugoManager.write",
+				"title": "Start Writing Mode",
+				"category": "Hugo Manager"
+			},
+			{
+				"command": "hugoManager.stopWriting",
+				"title": "Leave Writing Mode",
+				"category": "Hugo Manager"
+			},
+			{
 				"command": "hugoManager.publish",
 				"title": "Publish…",
 				"category": "Hugo Manager"
@@ -367,6 +377,14 @@
 					"when": "hugoManager.isContent"
 				},
 				{
+					"command": "hugoManager.write",
+					"when": "hugoManager.isContent && !inZenMode"
+				},
+				{
+					"command": "hugoManager.stopWriting",
+					"when": "hugoManager.isContent && inZenMode"
+				},
+				{
 					"command": "hugoManager.publish",
 					"when": "hugoManager.isContent"
 				},
@@ -561,6 +579,16 @@
 					"command": "hugoManager.toggleFrontMatter",
 					"when": "hugoManager.isContent && activeEditor == workbench.editors.files.textFileEditor",
 					"group": "1_hugoManager@1"
+				},
+				{
+					"command": "hugoManager.write",
+					"when": "hugoManager.isContent && !inZenMode && activeEditor == workbench.editors.files.textFileEditor",
+					"group": "1_hugoManager@2"
+				},
+				{
+					"command": "hugoManager.stopWriting",
+					"when": "hugoManager.isContent && inZenMode",
+					"group": "1_hugoManager@2"
 				},
 				{
 					"command": "hugoManager.showDetails",

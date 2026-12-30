@@ -404,6 +404,21 @@ suite("Extension", () => {
 		api.publisher.cancel();
 	});
 
+	test("folds front matter in writing mode and keeps the page open afterwards", async () => {
+		const { file } = api.sites.current!.pages.find((item) => item.title === "Post 1")!;
+
+		await vscode.window.showTextDocument(vscode.Uri.file(file));
+		await until(() => active().document.uri.fsPath === file && active().visibleRanges.length > 0, "open");
+
+		if (active().visibleRanges[0].end.line === 0) await run("toggleFrontMatter");
+
+		await until(() => active().visibleRanges[0].end.line > 0, "unfold");
+		await run("write");
+		await until(() => active().visibleRanges[0].end.line === 0, "fold in writing mode");
+		await run("stopWriting");
+		await until(() => active()?.document.uri.fsPath === file, "back in the page");
+	});
+
 	test("keeps pinned pages at the top", async () => {
 		const page = api.sites.current!.pageFor(path.join(root, "content/about.md"))!;
 		const labels = (): string[] => api.tree.getChildren().map((node) => api.tree.getTreeItem(node).label as string);

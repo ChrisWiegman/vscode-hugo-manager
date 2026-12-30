@@ -68,6 +68,7 @@ async function main(): Promise<void> {
 			// in the extension host; it is not needed for these tests, so turn it off.
 			"chat.disableAIFeatures": true,
 			"hugoManager.hugoPath": fakeHugo,
+			"zenMode.fullScreen": false,
 		}, null, "\t"),
 	);
 

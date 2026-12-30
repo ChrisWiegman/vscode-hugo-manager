@@ -102,6 +102,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
 		register("unpin", (target?: Parameters<ContentTree["pin"]>[0]) => tree.pin(target, false)),
 		register("showDetails", () => details.show()),
 		register("toggleFrontMatter", () => fold.toggle()),
+		// Zen Mode centers the text, hides the rest and puts everything back afterwards
+		register("write", async () => {
+			await fold.close();
+			await vscode.commands.executeCommand("workbench.action.toggleZenMode");
+		}),
+		register("stopWriting", () => vscode.commands.executeCommand("workbench.action.exitZenMode")),
 		register("publish", card("publish")),
 		register("schedule", card("schedule")),
 		register("update", card("update")),
