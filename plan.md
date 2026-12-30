@@ -22,16 +22,11 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 
 ### P0. Make every publish safe and predictable
 
-**Done so far:**
+**Done.** Everything below is built, apart from these:
 
-- Staged changes survive a pull and rebase exactly as they were.
-- A page that needs a link repaired, but holds other unsent work, stops publishing. If the site doesn't have that link yet, the page is only updated on this computer.
-- Pages with repaired links are remembered and sent along later, after **Only on This Computer**, a restart or a failed push.
-- A changed image that other pages use stays behind, with a note.
-- The confirmation is shown again when its scope changes before anything is written.
-- The file-creation, `imagesDir`, dateless draft and overlay timer fixes.
-
-**Next:** the affected files with their diffs in the confirmation, then the backup state of drafts.
+- The blank `description` on the 04 Jan post is left for Chris to write.
+- Nothing in the blog, hugo-tools or the theme is pushed or released yet. The blog uses the CLI and theme fixes after their next releases.
+- The 2 weeks of publishing on a disposable remote is still to do.
 
 **Manager owns the confirmation and recovery.**
 

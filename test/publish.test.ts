@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import * as fs from "fs";
+import * as path from "path";
 import { readFrontMatter } from "../src/frontMatter";
 import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, replaceLinks, slugify, todayText } from "../src/publish";
 import { detectTypes } from "../src/types";
@@ -13,6 +14,13 @@ describe("paths", () => {
 		assert.strictEqual(slugify("Café / Bar_1"), "cafe-bar-1");
 		assert.strictEqual(slugify("日本語"), "日本語");
 		assert.strictEqual(slugify("???"), "untitled");
+	});
+
+	it("makes the same names as hugo-publish", () => {
+		// The same file is in hugo-tools
+		const examples = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../test/fixtures/names.json"), "utf8")) as [string, string][];
+
+		for (const [title, name] of examples) assert.strictEqual(slugify(title), name);
 	});
 
 	it("moves pages out of a drafts folder and renames dated ones", () => {
