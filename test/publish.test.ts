@@ -168,7 +168,7 @@ describe("checkPage", () => {
 	});
 
 	it("stops only for a missing title", () => {
-		const checks = check("", "title: \"\"");
+		const checks = check("Text", "title: \"\"");
 
 		assert.deepStrictEqual(checks.filter((item) => item.blocks).map((item) => item.message), ["Add a title before publishing."]);
 		assert.deepStrictEqual(checks.filter((item) => !item.blocks).map((item) => item.field), [["description"], ["tags"]]);
@@ -195,5 +195,38 @@ describe("replaceLinks", () => {
 	it("changes only links to that page", () => {
 		assert.strictEqual(replaceLinks("[a](/old/) [/old/](/old#x) [b](/older/) `[c](/old/)` ![i](/old/)", "/old/", "/new/"), "[a](/new/) [/old/](/new/#x) [b](/older/) `[c](/old/)` ![i](/old/)");
 		assert.strictEqual(replaceLinks("[b](/older/)", "/old/", "/new/"), undefined);
+	});
+});
+
+describe("signs of an unfinished page", () => {
+	const config = makeConfig("/site", { disablekinds: ["taxonomy"] });
+	const old = post("content/posts/old.md", "Same Title", "2025-03-04", ["tags: [A]"]);
+	const expiring = makePage("content/posts/gone.md", "---\ntitle: Gone\ndate: 2025-01-01\n---\n", { expiryDate: "2027-01-01T00:00:00Z" });
+	const type = detectTypes("/nowhere", config, [old]).find((item) => item.isMain)!;
+	const check = (body: string, data: string, root = "/nowhere") => {
+		const page = makePage("content/posts/new.md", `---\n${data}\ntags: [A]\n---\n`);
+
+		return checkPage({ file: page.file, data: page.data, body, bodyStart: 0, type, pages: [old, expiring], root, config, date: new Date("2027-01-04T14:00:00Z") }).map((item) => item.message);
+	};
+
+	it("finds leftovers in the text, but not in code", () => {
+		assert.deepStrictEqual(check("Some text. TODO: more\n\n`FIXME`", "title: T"), ["Still has a TODO"]);
+		assert.deepStrictEqual(check(" \n", "title: T"), ["There is no text yet"]);
+	});
+
+	it("finds a title that was used before", () => {
+		assert.deepStrictEqual(check("Text", "title: same title"), ["Another post has the same title: 04 Mar, 2025"]);
+	});
+
+	it("knows what a link leads to on the planned day", () => {
+		assert.deepStrictEqual(check("[a](/gone/) [b](/tags/) [c](/tags/a/)", "title: T"), ["Links to a page that expires before this goes live: Gone", "No page found at /tags/"]);
+	});
+
+	it("mentions covers that are too large for link cards", () => {
+		const root = tempDir();
+
+		write(root, { "assets/big.png": "x".repeat(1024 * 1024 + 1), "assets/small.png": "x" });
+		assert.match(check("![A](/big.png)", "title: T\nimages: [/big.png, /small.png]", root).join(), /^big\.png is 1\.0 MB\. Link cards on Bluesky leave out covers over 1 MB$/);
+		fs.rmSync(root, { recursive: true });
 	});
 });

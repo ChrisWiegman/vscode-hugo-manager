@@ -74,6 +74,11 @@ export interface Rhythm {
 }
 
 const DEFAULT_TIME = "08:00";
+const MIB = 1024 * 1024;
+/** Largest file Cloudflare accepts. */
+const HOST_LIMIT = 25 * MIB;
+/** Largest cover a Bluesky link card can have. */
+const COVER_LIMIT = MIB;
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 /** The days and time someone usually posts, or undefined when there is no clear pattern. */
@@ -251,6 +256,8 @@ export function checkPage(input: CheckInput): Check[] {
 			: { message: `Left empty: ${field.label.toLowerCase()}`, field: field.path });
 	}
 
+	checks.push(...contentChecks(input));
+
 	for (const link of internalLinks(body)) {
 		const target = pages.find((page) => page.url && sameUrl(page.url, link.url));
 		const offset = bodyStart + link.offset;
@@ -261,6 +268,8 @@ export function checkPage(input: CheckInput): Check[] {
 			checks.push({ message: `Links to a draft: ${displayTitle(target)}`, offset });
 		} else if (target.status === "expired") {
 			checks.push({ message: `Links to an expired page: ${displayTitle(target)}`, offset });
+		} else if (target.expiryDate && new Date(target.expiryDate) <= date) {
+			checks.push({ message: `Links to a page that expires before this goes live: ${displayTitle(target)}`, offset });
 		} else if (target.publishDate && target.file !== file && new Date(target.publishDate) > date) {
 			checks.push({ message: `Links to a page that isn't live until ${shortDay(target.publishDate.slice(0, 10))}: ${displayTitle(target)}`, offset });
 		}
@@ -269,11 +278,42 @@ export function checkPage(input: CheckInput): Check[] {
 	for (const image of imageReferences(body, data)) {
 		const offset = image.offset === undefined ? undefined : bodyStart + image.offset;
 
-		if (!isExternal(image.path) && !resolveImage(image.path, file, root, config)) {
-			checks.push({ message: `Image not found: ${image.path}`, offset, field: offset === undefined ? type.fields.find((field) => field.kind === "image")?.path : undefined });
+		const found = isExternal(image.path) ? undefined : resolveImage(image.path, file, root, config);
+		const size = found ? fs.statSync(found).size : 0;
+		const field = offset === undefined ? type.fields.find((item) => item.kind === "image")?.path : undefined;
+
+		if (size > HOST_LIMIT || (offset === undefined && size > COVER_LIMIT)) {
+			const name = `${path.posix.basename(image.path)} is ${(size / MIB).toFixed(1)} MB`;
+
+			checks.push({ message: size > HOST_LIMIT ? `${name}, which is more than some hosts accept` : `${name}. Link cards on Bluesky leave out covers over 1 MB`, offset, field });
+		}
+
+		if (!isExternal(image.path) && !found) {
+			checks.push({ message: `Image not found: ${image.path}`, offset, field });
 		} else if (image.checkAlt && !image.alt.trim()) {
 			checks.push({ message: `Image without alt text: ${path.posix.basename(image.path)}`, offset });
 		}
+	}
+
+	return checks;
+}
+
+/** Signs in the page itself that it isn't finished. */
+function contentChecks({ data, body, bodyStart, pages, file, config, type }: CheckInput): Check[] {
+	const checks: Check[] = [];
+	const title = toList(getField(data, ["title"]))[0]?.trim().toLowerCase();
+	const twin = title && pages.find((page) => page.file !== file && page.type === type.section && page.kind === "page" && page.title.trim().toLowerCase() === title);
+
+	if (!body.trim()) checks.push({ message: "There is no text yet", offset: bodyStart });
+
+	for (const match of withoutCode(body).matchAll(/\b(?:TODO|FIXME)\b/g)) checks.push({ message: `Still has a ${match[0]}`, offset: bodyStart + match.index });
+
+	if (twin) checks.push({ message: `Another ${type.singular.toLowerCase()} has the same title: ${twin.date ? shortDay(twin.date.slice(0, 10)) + ", " + twin.date.slice(0, 4) : twin.source}`, field: ["title"] });
+
+	for (const name of config.taxonomies) {
+		const terms = getField(data, [name]);
+
+		if (Array.isArray(terms) && terms.length > 1 && terms.some((term) => term === null || String(term).trim() === "")) checks.push({ message: `Has an empty entry: ${name}`, field: [name] });
 	}
 
 	return checks;
@@ -298,6 +338,9 @@ function isOtherFile(url: string, root: string, config: SiteConfig, pages: SiteP
 	if ([...config.staticDirs, ...config.assetDirs].some((dir) => fs.existsSync(path.join(path.resolve(root, dir), relative)))) return true;
 
 	if (config.taxonomies.some((name) => name.toLowerCase() === first.toLowerCase())) {
+		// The list of all terms and the page of each one can be turned off
+		if (config.disabledKinds.includes(term ? "term" : "taxonomy")) return false;
+
 		return !term || pages.some((page) => Object.values(page.terms).flat().some((name) => slugify(name) === slugify(decodeURIComponent(term))));
 	}
 

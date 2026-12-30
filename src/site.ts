@@ -61,6 +61,8 @@ export interface SiteConfig {
 	staticDirs: string[];
 	archetypeDirs: string[];
 	timeZone?: string;
+	/** Kinds of pages Hugo doesn't make, such as taxonomy. */
+	disabledKinds: string[];
 }
 
 const CONFIG_NAMES = ["hugo", "config"].flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
@@ -275,6 +277,7 @@ export function parseConfig(json: string, root: string): SiteConfig {
 		staticDirs: mounted("static", list(get("staticdir") ?? "static")),
 		archetypeDirs: [archetypeDir, ...themes.map((theme) => path.posix.join(theme, "archetypes"))].map((dir) => path.resolve(root, dir)),
 		timeZone: get("timezone") ? String(get("timezone")) : undefined,
+		disabledKinds: list(get("disablekinds")).map((kind) => kind.toLowerCase()),
 	};
 }
 
