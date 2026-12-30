@@ -25,10 +25,11 @@ Use a fixed clock at 10 a.m. Chicago time on Wednesday, December 30, 2026. The b
 **Built, but not fully proven.** What's left:
 
 - The 2 weeks of publishing on a disposable remote. The integration tests cover single cases on a throwaway site.
-- The changed GitHub workflows haven't run on GitHub. Only the shell steps of the publish workflow were run, on this computer.
+- The daily build starts late. From 19 Dec to 30 Dec, 2026, GitHub started the 14:00 UTC run between 17:57 and 23:33 UTC. A post dated 08:00 in Chicago appeared 4 to 9.5 hours later. Being on time needs something other than GitHub's schedule to start the build.
+- The changed publish workflow hasn't run on GitHub. Only its shell steps were run, on this computer.
 - The CLI and Manager only share examples for file names. Drafts, placeholders and dates each have their own tests.
 - The blank `description` on the 04 Jan post is for Chris to write.
-- Nothing is pushed or released in any repository. The blog uses the CLI and theme fixes after their next releases.
+- The blog and theme are live as of 30 Dec, 2026. The CLI fixes reach the blog with the next hugo-tools release.
 
 **Manager owns the confirmation and recovery.**
 
