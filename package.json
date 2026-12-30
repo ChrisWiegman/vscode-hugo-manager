@@ -64,6 +64,23 @@
 					"pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d)?$",
 					"patternErrorMessage": "Use a 24-hour time, such as 08:00.",
 					"markdownDescription": "Time to start with when scheduling a page, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear."
+				},
+				"hugoManager.schedule.timeZone": {
+					"type": "string",
+					"scope": "resource",
+					"default": "",
+					"markdownDescription": "Time zone for dates, such as `America/Chicago`. When empty, it's the one in the site's `.hugo-tools.json` or Hugo config, or the one of this computer."
+				},
+				"hugoManager.schedule.days": {
+					"type": "array",
+					"scope": "resource",
+					"default": [],
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+					},
+					"markdownDescription": "Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts."
 				}
 			}
 		},

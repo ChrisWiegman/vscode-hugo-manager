@@ -50,6 +50,8 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 | `hugoManager.hugoPath` | `hugo` | Path to the Hugo executable. Change it when Hugo isn't on your `PATH`. This is a user setting and can't be set per workspace. |
 | `hugoManager.frontMatter.fold` | `true` | Fold front matter when a page opens. |
 | `hugoManager.schedule.defaultTime` | Empty | Time to start with when scheduling, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear. |
+| `hugoManager.schedule.timeZone` | Empty | Time zone for dates, such as `America/Chicago`. When empty, it's the one in the site's `.hugo-tools.json` or Hugo config, or the one of your computer. |
+| `hugoManager.schedule.days` | Empty | Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts. |
 
 ## Known limits
 

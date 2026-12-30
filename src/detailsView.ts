@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { AddressChange, Addresses } from "./addresses";
-import { dateIn, dayIn, formatLike, localZone, longDay, timeIn } from "./dates";
+import { dateIn, dayIn, formatLike, longDay, timeIn } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
 import { listImages } from "./images";
@@ -386,7 +386,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			return;
 		}
 
-		const imported = await importImage(store.root, file);
+		const imported = await importImage(store.root, file, store.zone);
 
 		if (imported) await add(imported);
 	}
@@ -425,7 +425,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				file,
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,
-				statusText: statusText(status, page?.publishDate ?? page?.date),
+				statusText: statusText(status, page?.publishDate ?? page?.date, store.zone),
 				unsent,
 				address: page?.url,
 				addressIsLive: page?.status === "published",
@@ -475,7 +475,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				case "list": return { ...base, value: toList(value) };
 				case "image": return { ...base, value: field.multiple ? toList(value) : toList(value)[0] ?? "", suggestions: images };
 				case "boolean": return { ...base, value: value === true };
-				case "date": return { ...base, ...dateInput(value) };
+				case "date": return { ...base, ...dateInput(value, store.zone) };
 				case "readonly": return { ...base, value: value === undefined ? "" : JSON.stringify(value) };
 				default: return { ...base, value: value === null || value === undefined ? "" : String(value) };
 			}
@@ -529,7 +529,7 @@ function likeOthers(store: SiteStore, field: Field, imagePath: string): string {
 	return imagePath.startsWith("/") && others.length > 0 && withSlash < others.length / 2 ? imagePath.slice(1) : imagePath;
 }
 
-function dateInput(value: unknown): { value: string; withTime: boolean } {
+function dateInput(value: unknown, zone: string): { value: string; withTime: boolean } {
 	const text = typeof value === "string" ? value : "";
 
 	if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return { value: text, withTime: false };
@@ -538,7 +538,7 @@ function dateInput(value: unknown): { value: string; withTime: boolean } {
 
 	if (!text || Number.isNaN(date.getTime())) return { value: "", withTime: true };
 
-	return { value: `${dayIn(date, localZone())}T${timeIn(date, localZone())}`, withTime: true };
+	return { value: `${dayIn(date, zone)}T${timeIn(date, zone)}`, withTime: true };
 }
 
 function dateText(store: SiteStore, file: string, current: unknown, input: string): DateText {
@@ -548,10 +548,10 @@ function dateText(store: SiteStore, file: string, current: unknown, input: strin
 
 	const example = typeof current === "string" && current ? current : store.typeFor(file)?.dateExample;
 
-	return new DateText(formatLike(example, dateIn(day, time, localZone()), store.config?.timeZone));
+	return new DateText(formatLike(example, dateIn(day, time, store.zone), store.config?.timeZone, store.zone));
 }
 
-function statusText(status: string, date: string | undefined): string {
+function statusText(status: string, date: string | undefined, zone: string): string {
 	if (status === "none") return "";
 
 	const label = statusLabel(status as "draft");
@@ -560,7 +560,7 @@ function statusText(status: string, date: string | undefined): string {
 
 	const time = new Date(date);
 
-	return status === "scheduled" ? `${label} for ${longDay(dayIn(time, localZone()))} at ${timeIn(time, localZone())}` : `${label} ${longDay(date.slice(0, 10))}`;
+	return status === "scheduled" ? `${label} for ${longDay(dayIn(time, zone))} at ${timeIn(time, zone)}` : `${label} ${longDay(date.slice(0, 10))}`;
 }
 
 function draftActions(canSave: boolean, host: string | undefined): Button[] {

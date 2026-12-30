@@ -1,6 +1,8 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { buildSchedules } from "./publish";
+import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conventions";
+import { localZone } from "./dates";
+import { buildSchedules, findRhythm, Rhythm, withDays } from "./publish";
 import { SearchIndex } from "./search";
 import { findRemote, Remote, unsentFiles } from "./send";
 import { CachedFile, findSiteRoot, HugoError, isInside, isSiteRoot, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "./site";
@@ -22,6 +24,7 @@ export class SiteStore implements vscode.Disposable {
 	index = new SearchIndex([], "", "");
 	schedules: string[] = [];
 	remote?: Remote;
+	conventions?: Conventions;
 	unsent = new Set<string>();
 	error?: HugoError;
 
@@ -40,6 +43,7 @@ export class SiteStore implements vscode.Disposable {
 	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel) {
 		this.watch(CONTENT, () => this.schedule());
 		this.watch("{hugo,config}.{toml,yaml,yml,json}", () => this.schedule(true));
+		this.watch(CONVENTIONS_FILE, () => this.schedule(true));
 		this.watch("{config,archetypes,.github}/**", () => this.schedule(true));
 		this.disposables.push(vscode.window.onDidChangeWindowState((state) => {
 			// Scheduled pages go live by themselves
@@ -51,6 +55,20 @@ export class SiteStore implements vscode.Disposable {
 		clearTimeout(this.timer);
 		clearTimeout(this.gitTimer);
 		vscode.Disposable.from(...this.disposables).dispose();
+	}
+
+	/** The time zone for dates people see and pick: from the settings, then the site, then this computer. */
+	get zone(): string {
+		return pickZone(localZone(), this.setting("schedule.timeZone"), this.conventions?.timeZone, this.config?.timeZone);
+	}
+
+	/** The days and time to suggest for a type of content. */
+	rhythmOf(type: ContentType | undefined): Rhythm | undefined {
+		return type && withDays(type.isMain ? this.setting("schedule.days") : undefined, findRhythm(type.pages, this.zone));
+	}
+
+	setting(name: string): unknown {
+		return vscode.workspace.getConfiguration("hugoManager", vscode.Uri.file(this.root)).get(name);
 	}
 
 	/** Waits until the site has been read at least once. */
@@ -144,6 +162,10 @@ export class SiteStore implements vscode.Disposable {
 
 			if (withConfig) {
 				this.schedules = buildSchedules(this.root);
+				this.conventions = readConventions(this.root);
+
+				if (this.conventions?.problem) this.log.warn(this.conventions.problem);
+
 				this.remote = await findRemote(this.root);
 				this.watchGit();
 			}
@@ -206,7 +228,11 @@ export class SiteManager implements vscode.Disposable {
 			}),
 			vscode.workspace.onDidChangeWorkspaceFolders(() => void this.find()),
 			vscode.workspace.onDidChangeConfiguration((event) => {
-				if (event.affectsConfiguration("hugoManager.hugoPath")) void this.active?.refresh(true);
+				if (event.affectsConfiguration("hugoManager.hugoPath")) {
+					void this.active?.refresh(true);
+				} else if (event.affectsConfiguration("hugoManager") && this.active) {
+					this.changed.fire(this.active);
+				}
 			}),
 		);
 	}

@@ -42,6 +42,27 @@ export function dateIn(day: Day, time: string, zone: string): Date {
 	return new Date(utc - offsetAt(new Date(guess), zone) * 60_000);
 }
 
+/** Explains when a clock change makes a time not exist or happen twice, or returns undefined when all is well. */
+export function clockProblem(day: Day, time: string, zone: string): string | undefined {
+	const date = dateIn(day, time, zone);
+	const shown = timeIn(date, zone);
+
+	if (shown !== time) return `The clock skips ${time} on this day, so this becomes ${shown}.`;
+
+	const again = [-60, -30, 30, 60].some((minutes) => {
+		const other = new Date(date.getTime() + minutes * 60_000);
+
+		return timeIn(other, zone) === time && dayIn(other, zone) === day;
+	});
+
+	return again ? `The clock shows ${time} twice on this day. This is ${zoneName(date, zone)}.` : undefined;
+}
+
+/** Short name of a time zone at that moment, such as CST. */
+export function zoneName(date: Date, zone: string): string {
+	return new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "short" }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value ?? zone;
+}
+
 export function dayIn(date: Date, zone: string): Day {
 	const [year, month, day] = partsIn(date, zone);
 

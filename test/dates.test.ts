@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { addDays, dateIn, dayIn, formatLike, isDay, longDay, namedDay, offsetAt, timeIn } from "../src/dates";
+import { addDays, clockProblem, dateIn, dayIn, formatLike, isDay, longDay, namedDay, offsetAt, timeIn } from "../src/dates";
 
 const CHICAGO = "America/Chicago";
 
@@ -49,5 +49,13 @@ describe("days", () => {
 		assert.ok(isDay("2028-02-29"));
 		assert.ok(!isDay("2027-02-29"));
 		assert.ok(!isDay("soon"));
+	});
+
+	it("notices times a clock change skips or repeats", () => {
+		assert.match(clockProblem("2027-03-14", "02:30", CHICAGO)!, /skips 02:30/);
+		assert.match(clockProblem("2026-11-01", "01:30", CHICAGO)!, /shows 01:30 twice/);
+		assert.match(clockProblem("2026-04-05", "01:45", "Australia/Lord_Howe")!, /twice/);
+		assert.strictEqual(clockProblem("2027-03-14", "08:00", CHICAGO), undefined);
+		assert.strictEqual(clockProblem("2026-11-01", "08:00", CHICAGO), undefined);
 	});
 });

@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import { dayIn } from "./dates";
 import { bundleDir, importFolder } from "./images";
 
 /** A file name that works in a URL, made the same way as Hugo Image Importer does. */
@@ -18,7 +19,7 @@ export function imageFileName(name: string): string {
 }
 
 /** Copies an image from the computer into the site and returns the path to write in a page. */
-export async function importImage(root: string, pageFile: string): Promise<string | undefined> {
+export async function importImage(root: string, pageFile: string, zone: string): Promise<string | undefined> {
 	// Follow the settings of Hugo Image Importer, so both put images in the same place
 	const settings = vscode.workspace.getConfiguration("hugoImageImporter", vscode.Uri.file(pageFile));
 	const bundle = settings.get("usePageBundle", false) ? bundleDir(pageFile) : undefined;
@@ -31,8 +32,7 @@ export async function importImage(root: string, pageFile: string): Promise<strin
 
 	if (!picked) return undefined;
 
-	const now = new Date();
-	const month = settings.get("organizeByDate", true) ? `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}` : "";
+	const month = settings.get("organizeByDate", true) ? dayIn(new Date(), zone).slice(0, 7).replace("-", "/") : "";
 	const dir = bundle ?? path.join(root, imagesDir, month);
 	const name = imageFileName(path.basename(picked.fsPath));
 	const extension = path.extname(name);

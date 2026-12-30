@@ -3,13 +3,13 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Addresses } from "./addresses";
-import { addDays, dayIn, isDay, isTime, localZone, longDay, namedDay, shortDay, timeIn } from "./dates";
+import { addDays, clockProblem, dayIn, isDay, isTime, longDay, namedDay, shortDay, timeIn, zoneName } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { Data, EditError, getField, readFrontMatter } from "./frontMatter";
 import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
+import { Check, checkPage, defaultTime, draftText, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
@@ -105,7 +105,7 @@ export class Publisher implements vscode.Disposable {
 	async start(store: SiteStore, file: string, mode: CardMode): Promise<void> {
 		await store.ready();
 
-		const zone = localZone();
+		const { zone } = store;
 		const today = dayIn(new Date(), zone);
 		const page = store.pageFor(file);
 
@@ -117,12 +117,12 @@ export class Publisher implements vscode.Disposable {
 		if (mode === "schedule") {
 			const type = store.typeFor(file);
 			const own = page?.status === "scheduled" && page.publishDate ? new Date(page.publishDate) : undefined;
-			const rhythm = type && findRhythm(type.pages, zone);
-			const free = rhythm && nextFreeDay(rhythm, new Set(plannedDays(type.pages, zone).keys()), today);
+			const rhythm = store.rhythmOf(type);
+			const free = rhythm && nextFreeDay(rhythm, new Set(plannedDays(type?.pages ?? [], zone).keys()), today);
 
 			plan.suggested = !own && free !== undefined;
 			plan.day = own ? dayIn(own, zone) : free ?? addDays(today, 1);
-			plan.time = own ? timeIn(own, zone) : defaultTime(vscode.workspace.getConfiguration("hugoManager", vscode.Uri.file(file)).get("schedule.defaultTime"), rhythm);
+			plan.time = own ? timeIn(own, zone) : defaultTime(store.setting("schedule.defaultTime"), rhythm);
 		}
 
 		this.plan = plan;
@@ -208,13 +208,13 @@ export class Publisher implements vscode.Disposable {
 		const data = matter?.data ?? {};
 		const source = store.sourceOf(file);
 		const page = store.pageFor(file);
-		const zone = localZone();
+		const { zone } = store;
 		const title = String(getField(data, ["title"]) ?? "").trim();
 		const date = mode === "schedule" ? pickedDate(plan.day, plan.time, zone) : mode === "publish" ? new Date() : new Date(page?.publishDate ?? Date.now());
 		const inFolder = draftFolderOf(source, store.types) !== undefined;
 		let force = false;
 		let change = (current: string): string => {
-			if (mode === "publish" || mode === "schedule") return publishText(current, readFrontMatter(current)?.data ?? {}, type, config, date, force);
+			if (mode === "publish" || mode === "schedule") return publishText(current, readFrontMatter(current)?.data ?? {}, type, config, date, force, zone);
 
 			return mode === "revert" ? draftText(current, type, type.draftMode.kind === "folder") : current;
 		};
@@ -237,7 +237,7 @@ export class Publisher implements vscode.Disposable {
 		if ((mode === "publish" || mode === "schedule") && address?.draft) {
 			// A parent page marks the whole section as drafts, so this page has to say it isn't
 			force = true;
-			change = (current) => publishText(current, readFrontMatter(current)?.data ?? {}, type, config, date, true);
+			change = (current) => publishText(current, readFrontMatter(current)?.data ?? {}, type, config, date, true, zone);
 			address = await predictPage(hugoPath(), store.root, config, to, change(text));
 		}
 
@@ -266,7 +266,7 @@ export class Publisher implements vscode.Disposable {
 		let changeWithToday: Result["changeWithToday"];
 
 		if (mode === "update" && type.section === "" && page?.kind === "page") {
-			const withToday = (current: string): string => todayText(current, readFrontMatter(current)?.data ?? {}, type, config, new Date()) ?? current;
+			const withToday = (current: string): string => todayText(current, readFrontMatter(current)?.data ?? {}, type, config, new Date(), zone) ?? current;
 			const dated = withToday(text);
 
 			// The date can be part of the address, which has to stay the same
@@ -296,7 +296,13 @@ export class Publisher implements vscode.Disposable {
 
 		if (mode === "save" && await this.isOnline(store, source)) notes.push("The site has a version of this page that isn't a draft. Saving this one takes it off the site.");
 
-		if (mode === "schedule") notes.push(...this.buildNotes(plan, date));
+		if (mode === "schedule") {
+			const problem = clockProblem(plan.day, plan.time, zone);
+
+			if (problem) notes.push(problem);
+
+			notes.push(...this.buildNotes(plan, date));
+		}
 
 		if (inFolder && !title && mode !== "revert") to = source;
 
@@ -448,7 +454,7 @@ export class Publisher implements vscode.Disposable {
 		const build = nextBuild(plan.store.schedules, date);
 
 		if (build) {
-			const zone = localZone();
+			const { zone } = plan.store;
 
 			return [`The site is built on a schedule, so this should appear around ${namedDay(dayIn(build, zone))} at ${timeIn(build, zone)}.`];
 		}
@@ -540,7 +546,7 @@ export class Publisher implements vscode.Disposable {
 		try {
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: mode === "save" ? "Saving the draft…" : `Sending “${result.title || "page"}” to the site…` },
-				() => send(store.remote!, files, messageFor(mode, result, store.typeFor(target))),
+				() => send(store.remote!, files, messageFor(mode, result, store.typeFor(target), store.zone)),
 			);
 			await this.forgetMove(store, result.to);
 			await this.forgetLinks(store, result.to);
@@ -565,7 +571,7 @@ export class Publisher implements vscode.Disposable {
 	}
 
 	private async report(store: SiteStore, mode: CardMode, result: Result, sent: boolean): Promise<void> {
-		const zone = localZone();
+		const { zone } = store;
 		const when = `${namedDay(dayIn(result.date, zone))} at ${timeIn(result.date, zone)}`;
 		const done = {
 			publish: "Published",
@@ -616,9 +622,9 @@ function draftPath(source: string, type: ContentType, oldDay?: string): string {
 	return `${type.draftMode.folder}/${name}${isBundleFile(source) ? `/${path.posix.basename(source)}` : path.posix.extname(source)}`;
 }
 
-function messageFor(mode: CardMode, result: Result, type: ContentType | undefined): string {
+function messageFor(mode: CardMode, result: Result, type: ContentType | undefined, zone: string): string {
 	const kind = type?.singular.toLowerCase() ?? "page";
-	const name = type?.section === "" ? `"${result.title}"` : `${shortDay(dayIn(result.date, localZone()))} ${kind}`;
+	const name = type?.section === "" ? `"${result.title}"` : `${shortDay(dayIn(result.date, zone))} ${kind}`;
 
 	switch (mode) {
 		case "schedule": return `Schedule ${name}${type?.section === "" ? " page" : ""}`;
@@ -707,7 +713,7 @@ class EditorHost implements PublishHost {
 
 function describe(plan: Plan): CardState {
 	const { mode, result, store } = plan;
-	const zone = localZone();
+	const { zone } = store;
 	const canSend = store.remote !== undefined;
 	const blocked = !result || result.checks.some((check) => check.blocks);
 	const verb = { publish: "Publish", schedule: "Schedule", update: "Update", send: "Send", save: saveLabel(store.remote?.host), revert: "Back to Draft" }[mode];
@@ -723,7 +729,7 @@ function describe(plan: Plan): CardState {
 		calendar: mode === "schedule"
 			? { day: plan.day, time: plan.time, today: dayIn(new Date(), zone), suggested: plan.suggested, planned: Object.fromEntries(plannedDays(store.typeFor(plan.file)?.pages ?? [], zone)) }
 			: undefined,
-		when: result && day && mode !== "revert" && mode !== "save" ? `${namedDay(day).slice(0, 3)} ${longDay(day)} at ${timeIn(result.date, zone)}` : undefined,
+		when: result && day && mode !== "revert" && mode !== "save" ? `${namedDay(day).slice(0, 3)} ${longDay(day)} at ${timeIn(result.date, zone)} ${zoneName(result.date, zone)}` : undefined,
 		address: mode === "revert" || mode === "save" ? undefined : result?.address?.permalink,
 		path: result && mode !== "update" && mode !== "send" && mode !== "save" && (result.to !== result.source || plan.customPath)
 			? { value: result.to, editable: true, moves: result.to !== result.source }

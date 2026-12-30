@@ -74,6 +74,7 @@ export interface Rhythm {
 }
 
 const DEFAULT_TIME = "08:00";
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 /** The days and time someone usually posts, or undefined when there is no clear pattern. */
 export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | undefined {
@@ -100,6 +101,13 @@ export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | unde
 	const [time, uses] = count(dates.map((date) => timeIn(new Date(date), zone)))[0];
 
 	return { days: days.sort(), time: uses >= dates.length / 2 ? time : undefined };
+}
+
+/** The days someone chose in the settings, as names such as "mon". The usual time stays the detected one. */
+export function withDays(setting: unknown, detected?: Rhythm): Rhythm | undefined {
+	const days = [...new Set(toList(setting).map((name) => WEEKDAYS.indexOf(name.slice(0, 3).toLowerCase())))].filter((day) => day !== -1).sort();
+
+	return days.length > 0 ? { days, time: detected?.time } : detected;
 }
 
 /** The time to start with when scheduling: the one from the settings, then the usual one. */
@@ -220,9 +228,9 @@ function publishField(data: Data, type: ContentType, config: SiteConfig): string
 	return config.publishDateFields.find((name) => name.toLowerCase() !== type.dateField.toLowerCase() && !config.dateFields.slice(0, 1).includes(name) && getField(data, [name]) !== undefined && !/^(?:lastmod|modified)$/i.test(name));
 }
 
-export function publishText(text: string, data: Data, type: ContentType, config: SiteConfig, date: Date, forceDraftField = false): string {
+export function publishText(text: string, data: Data, type: ContentType, config: SiteConfig, date: Date, forceDraftField = false, zone = localZone()): string {
 	const own = getField(data, [type.dateField]);
-	const value = new DateText(formatLike(typeof own === "string" && !type.dateExample ? own : type.dateExample, date, config.timeZone));
+	const value = new DateText(formatLike(typeof own === "string" && !type.dateExample ? own : type.dateExample, date, config.timeZone, zone));
 	let result = setField(text, [type.dateField], value);
 	const other = publishField(data, type, config);
 
@@ -235,13 +243,13 @@ export function publishText(text: string, data: Data, type: ContentType, config:
  * The text of a draft for the preview. Without a date, Hugo would show it in the year 1 and give all such
  * drafts the same kind of address, so it gets the current one. Only where other pages have dates too.
  */
-export function previewText(text: string, data: Data, type: ContentType, config: SiteConfig, now: Date): string {
+export function previewText(text: string, data: Data, type: ContentType, config: SiteConfig, now: Date, zone = localZone()): string {
 	const hasDate = [type.dateField, ...config.dateFields].some((name) => toList(getField(data, [name])).length > 0);
 
 	if (hasDate || !type.dateExample) return text;
 
 	try {
-		return setField(text, [type.dateField], new DateText(formatLike(type.dateExample, now, config.timeZone)));
+		return setField(text, [type.dateField], new DateText(formatLike(type.dateExample, now, config.timeZone, zone)));
 	} catch {
 		// Front matter that can't be edited is shown as it is
 		return text;
@@ -393,6 +401,6 @@ export function replaceLinks(body: string, from: string, to: string): string | u
 }
 
 /** The moment for a day and time picked in the calendar. */
-export function pickedDate(day: Day, time: string, zone = localZone()): Date {
+export function pickedDate(day: Day, time: string, zone: string): Date {
 	return dateIn(day, time, zone);
 }

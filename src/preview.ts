@@ -1,6 +1,6 @@
 import { ChildProcess, spawn } from "child_process";
 import * as vscode from "vscode";
-import { dayIn, localZone } from "./dates";
+import { dayIn } from "./dates";
 import { getField, readFrontMatter } from "./frontMatter";
 import { FromPreview, ToPreview } from "./messages";
 import { Overlay } from "./overlay";
@@ -348,7 +348,7 @@ export class Preview implements vscode.Disposable {
 		const written = document.getText();
 		const data = readFrontMatter(written)?.data ?? {};
 		const isDraft = inDrafts !== undefined || getField(data, ["draft"]) === true;
-		const text = type && store.config && isDraft ? previewText(written, data, type, store.config, new Date()) : written;
+		const text = type && store.config && isDraft ? previewText(written, data, type, store.config, new Date(), store.zone) : written;
 
 		if (!document.isDirty && !inDrafts && text === written) {
 			this.forget(file);
@@ -358,7 +358,7 @@ export class Preview implements vscode.Disposable {
 
 		const title = String(getField(data, ["title"]) ?? "").trim();
 		// A draft in a folder of its own looks like the real thing only at the path it will be published at
-		const target = inDrafts ? publishedPath(source, type, store.types, title || "untitled", dayIn(new Date(), localZone())) : source;
+		const target = inDrafts ? publishedPath(source, type, store.types, title || "untitled", dayIn(new Date(), store.zone)) : source;
 		const previous = this.written.get(file);
 
 		if (previous !== undefined && previous !== target) overlay.remove(previous);

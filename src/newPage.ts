@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { dayIn, formatLike, localZone } from "./dates";
+import { dayIn, formatLike, timeIn } from "./dates";
 import { DateText, getField, readFrontMatter, setField } from "./frontMatter";
 import { newPath, slugify } from "./publish";
 import { isBundleFile, isInside, runHugo } from "./site";
@@ -37,10 +37,8 @@ export async function newOther(store: SiteStore): Promise<string | undefined> {
 	return picked && create(store, picked.type);
 }
 
-function timestamp(now: Date): string {
-	const pad = (value: number): string => String(value).padStart(2, "0");
-
-	return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+function timestamp(now: Date, zone: string): string {
+	return `${dayIn(now, zone)}-${timeIn(now, zone)}${String(now.getUTCSeconds()).padStart(2, "0")}`.replace(/(\d{4})-(\d{2})-(\d{2})-(\d{2}):/, "$1$2$3-$4");
 }
 
 async function create(store: SiteStore, type: ContentType): Promise<string | undefined> {
@@ -55,9 +53,9 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 		const taken = (name: string): boolean => fs.existsSync(path.join(store.root, folder, name)) || fs.existsSync(path.join(store.root, folder, name + extension));
 
 		// Another draft can have been started in the same second
-		while (taken(timestamp(now))) now.setSeconds(now.getSeconds() + 1);
+		while (taken(timestamp(now, store.zone))) now.setSeconds(now.getSeconds() + 1);
 
-		source = `${folder}/${timestamp(now)}${bundle ? `/index${extension}` : extension}`;
+		source = `${folder}/${timestamp(now, store.zone)}${bundle ? `/index${extension}` : extension}`;
 	} else {
 		title = (await vscode.window.showInputBox({ title: `New ${type.singular}`, prompt: "Title", ignoreFocusOut: true }))?.trim();
 
@@ -73,7 +71,7 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 			folder = type.pattern.folders.includes(picked) ? picked : "";
 		}
 
-		const suggested = newPath(type, slugify(title), dayIn(new Date(), localZone()), folder);
+		const suggested = newPath(type, slugify(title), dayIn(new Date(), store.zone), folder);
 		const typed = await vscode.window.showInputBox({
 			title: `New ${type.singular}`,
 			prompt: usesDate(type.pattern.template) ? "File. The date in it follows the day you publish" : "File",
@@ -158,7 +156,7 @@ async function finish(store: SiteStore, type: ContentType, file: string, title: 
 		if (getField(data, ["title"]) !== title) result = setField(result, ["title"], title);
 
 		if (usesDate(type.pattern.template) && getField(data, [type.dateField]) === undefined) {
-			result = setField(result, [type.dateField], new DateText(formatLike(type.dateExample, new Date(), store.config!.timeZone)));
+			result = setField(result, [type.dateField], new DateText(formatLike(type.dateExample, new Date(), store.config!.timeZone, store.zone)));
 		}
 	} else if (/^\d{8} \d{6}$/.test(String(getField(data, ["title"]) ?? "").replace("-", " "))) {
 		// A title made from the timestamp isn't a title
