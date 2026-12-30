@@ -45,6 +45,7 @@ interface Result {
 }
 
 const NO_BUILD_KEY = "toldAboutBuilds";
+const MOVED_KEY = "movedFrom";
 
 /** Publishes, schedules and sends pages. Nothing happens before the confirmation in the Details panel. */
 export class Publisher implements vscode.Disposable {
@@ -250,6 +251,27 @@ export class Publisher implements vscode.Disposable {
 		return { source, to, date, change, address, links, checks, notes, title };
 	}
 
+	/** Where a page was before it moved, for as long as the site doesn't know about the move. */
+	private movedFrom(store: SiteStore, source: string): string[] {
+		return this.moves(store)[source] ?? [];
+	}
+
+	private moves(store: SiteStore): Record<string, string[]> {
+		return this.state.get<Record<string, string[]>>(`${MOVED_KEY}:${store.root}`) ?? {};
+	}
+
+	private async rememberMove(store: SiteStore, from: string, to: string): Promise<void> {
+		const { [from]: earlier = [], ...others } = this.moves(store);
+
+		await this.state.update(`${MOVED_KEY}:${store.root}`, { ...others, [to]: [...new Set([...earlier, from])].filter((source) => source !== to) });
+	}
+
+	private async forgetMove(store: SiteStore, source: string): Promise<void> {
+		const others = Object.entries(this.moves(store)).filter(([name]) => name !== source);
+
+		await this.state.update(`${MOVED_KEY}:${store.root}`, Object.fromEntries(others));
+	}
+
 	private buildNotes(plan: Plan, date: Date): string[] {
 		if (date <= new Date()) return ["This date has passed, so the page goes live right away."];
 
@@ -296,18 +318,21 @@ export class Publisher implements vscode.Disposable {
 				await this.fold.keep(vscode.Uri.file(file), () => changePage(new EditorHost(store, file), result.source, result.to, result.change, steps));
 			}
 
+			// Sending can come much later, and the old file has to go from the site then too
+			if (result.to !== result.source && store.remote) await this.rememberMove(store, result.source, result.to);
+
 			if (mode === "schedule") await this.state.update(`${NO_BUILD_KEY}:${store.root}`, true);
 
 			this.plan = undefined;
 			this.changed.fire();
 
-			const sent = id === "send" && await this.send(store, target, mode === "send" ? target : file, result, mode, updated);
+			const sent = id !== "local" && await this.send(store, target, result, mode, updated);
 
 			this.addresses.forget(file);
 			await store.refresh();
 			this.changed.fire();
 
-			if (sent || id !== "send") void this.report(store, mode, result, sent);
+			if (sent || id === "local") void this.report(store, mode, result, sent);
 		} catch (err) {
 			plan.busy = false;
 			plan.error = errorText(err);
@@ -317,7 +342,7 @@ export class Publisher implements vscode.Disposable {
 		}
 	}
 
-	private async send(store: SiteStore, target: string, before: string, result: Result, mode: CardMode, updated: string[]): Promise<boolean> {
+	private async send(store: SiteStore, target: string, result: Result, mode: CardMode, updated: string[]): Promise<boolean> {
 		if (!store.remote) return false;
 
 		const text = await fs.promises.readFile(target, "utf8");
@@ -326,14 +351,18 @@ export class Publisher implements vscode.Disposable {
 			.filter((image) => !isExternal(image.path))
 			.map((image) => resolveImage(image.path, target, store.root, store.config!))
 			.filter((file) => file !== undefined);
-		const moved = target !== before;
-		const files = [target, before, ...images, ...updated, ...moved && isBundleFile(target) ? [path.dirname(target), path.dirname(before)] : []];
+		// Something new can be in the old place by now, which isn't part of this page
+		const before = this.movedFrom(store, result.to)
+			.map((source) => path.join(store.root, movedPath(source)))
+			.filter((old) => !fs.existsSync(old));
+		const files = [target, ...before, ...images, ...updated, ...before.length > 0 && isBundleFile(target) ? [path.dirname(target)] : []];
 
 		try {
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: `Sending “${result.title || "page"}” to the site…` },
 				() => send(store.remote!, files, messageFor(mode, result, store.typeFor(target))),
 			);
+			await this.forgetMove(store, result.to);
 
 			return true;
 		} catch (err) {

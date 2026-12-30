@@ -247,6 +247,7 @@ v Posts
 - **Newer changes on GitHub are pulled in first.** The site's own workflows commit there every week, so this will be common. If they conflict, it stops and hands over to VS Code's Git tools.
 - **If other commits are waiting,** it says so, as they'd go along too.
 - **Edits to a published page** get an **Update** button that does the same.
+- **A page that moved but wasn't sent** remembers where it was, so sending it later also removes the old file.
 - **Without Git or a remote,** the button isn't there.
 
 **The catch:** on chriswiegman.com, sending deploys the site. That's the point, but it's why the confirmation always shows first.

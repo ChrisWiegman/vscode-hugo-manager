@@ -62,6 +62,17 @@ describe("sending", function() {
 		assert.deepStrictEqual(git(site, "status", "--porcelain").split("\n").map((line) => line.trim()), ["M notes.txt", "M  staged.txt", "?? stray.md"]);
 	});
 
+	it("removes a folder that moved away", async () => {
+		write(site, { "content/drafts/b/index.md": "draft\n", "content/drafts/b/i.png": "x" });
+		await send(remote, [file("content/drafts/b")], "Save");
+		fs.mkdirSync(file("content/posts"), { recursive: true });
+		fs.renameSync(file("content/drafts/b"), file("content/posts/b"));
+
+		await send(remote, [file("content/posts/b/index.md"), file("content/posts/b"), file("content/drafts/b")], "Publish");
+
+		assert.deepStrictEqual(lastFiles(), ["A\tcontent/posts/b/i.png", "A\tcontent/posts/b/index.md", "D\tcontent/drafts/b/i.png", "D\tcontent/drafts/b/index.md"]);
+	});
+
 	it("handles a draft that was never committed, and names with special characters", async () => {
 		write(site, { "content/posts/[é] a.md": "x" });
 		await send(remote, [file("content/posts/[é] a.md"), file("content/drafts/never.md")], "Publish");

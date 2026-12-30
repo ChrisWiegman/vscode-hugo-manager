@@ -165,6 +165,20 @@ suite("Extension", () => {
 		assert.match(active().document.getText(), /^draft: true$/m);
 	});
 
+	const lastSent = (): string[] => git("show", "--name-status", "--no-renames", "--format=", "origin/main").split("\n").sort();
+
+	test("removes the old file when a page is sent later", async () => {
+		const old = git("ls-files", "content/posts").split("\n").find((name) => name.endsWith("-my-new-post.md"));
+
+		await run("publish");
+		await api.publisher.confirm("local");
+		await until(() => relative().startsWith("content/posts/"), "published here");
+		await run("send");
+		assert.strictEqual(api.publisher.cardFor(active().document.uri.fsPath)?.mode, "send");
+		await api.publisher.confirm("send");
+		assert.deepStrictEqual(lastSent(), [`A\t${relative()}`, `D\t${old}`]);
+	});
+
 	test("links to a page", async () => {
 		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "content/about.md")));
 
@@ -177,7 +191,7 @@ suite("Extension", () => {
 		await new Promise((resolve) => setTimeout(resolve, 500));
 		await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
 		await done;
-		assert.match(active().document.getText(), /\[(?:Post \d)\]\(\/\d{4}\/\d{2}\/post-\d\/\)$/);
+		assert.match(active().document.getText(), /\[My New Post\]\(\/\d{4}\/\d{2}\/my-new-post\/\)$/);
 		await vscode.commands.executeCommand("workbench.action.files.revert");
 	});
 });

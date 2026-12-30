@@ -53,10 +53,12 @@ export async function findRemote(root: string): Promise<Remote | undefined> {
 const split = (output: string): string[] => output.split("\0").filter(Boolean);
 
 function relative(remote: Remote, file: string): string {
-	const dir = path.dirname(file);
-	const real = fs.existsSync(dir) ? path.join(fs.realpathSync(dir), path.basename(file)) : file;
+	let dir = path.dirname(file);
 
-	return toPosix(path.relative(remote.top, real));
+	// The folder is gone too when a whole folder was moved
+	while (!fs.existsSync(dir) && dir !== path.dirname(dir)) dir = path.dirname(dir);
+
+	return toPosix(path.relative(remote.top, path.join(fs.realpathSync(dir), path.relative(dir, file))));
 }
 
 const literal = (names: string[]): string[] => names.map((name) => `:(literal)${name}`);
