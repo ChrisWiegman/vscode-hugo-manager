@@ -21,7 +21,7 @@ To run a single unit test, use Mocha's `--grep` flag:
 npx mocha --grep "publishedPath"
 ```
 
-**After changing `frontMatter.ts`, test it on real sites.** This edits and restores every field of every page in memory, without writing to the site:
+**After changing `frontMatter.ts`, test it on real sites.** This edits and restores every field of every page in memory, without writing to the site. It also publishes and schedules a page on a temporary copy with its own remote, and prints what was detected:
 
 ```bash
 HUGO_SITE=/path/to/site npm test

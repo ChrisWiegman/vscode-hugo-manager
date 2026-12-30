@@ -10,7 +10,7 @@
 
 1. **Try what tests can't.** Use the [list below](#to-try-by-hand).
 2. **Publish for 2 weeks on a copy,** as described in [P0](#p0-make-every-publish-safe-and-predictable).
-3. **Test 10 other sites,** as [step 4](#4-drafts-and-publishing) asks before anything is public.
+3. ~~Test 10 other sites.~~ Done on 30 Dec, 2026 with 11. [The results](#the-other-sites) are in step 4.
 4. **Release 0.1.0** on the Marketplace, after checking that its trusted publishing policy is there.
 5. **Then the pack** in its own repository, the blog's recommendations and the `hugo-vscode` scaffold, which need Hugo Manager on the Marketplace.
 
@@ -586,6 +586,31 @@ Fold, toggle and the full panel with detected fields, taxonomy suggestions and U
 - Detection gets the path, fields and image field right on at least 8 of the 10.
 - Publishing works correctly on all 10, editing the suggested path where the guess is wrong.
 - The 1-field test from step 3 passes on all 10.
+
+#### The other sites
+
+**Publishing works on all 11 sites tested,** and the 1-field test passes on every page of them. Each ran on a temporary copy with a local remote: `HUGO_SITE=/path/to/site npm test` repeats it.
+
+| Site | Posts | How it names files | New pages land where the last 20 did | Image field |
+|---|---|---|---|---|
+| PaperMod example | `posts` | `:name` | 8 of 13, as the rest are in 2 subfolders | None found. Only a draft has one |
+| Blowfish example | `docs` | `:name/index` | 20 of 20 | `featureimage` |
+| Stack starter | `post` | `:name/index` | 5 of 5 | `image` |
+| Docsy example | `docs` | `:folder/:name` | 13 of 13 | None |
+| HugoBlox academic | `blog` | `:name/index` | 6 of 6 | `cover.image` |
+| edmundgoodman.github.io | `posts`, with `posts/drafts` | `:name` | 12 of 12 | None |
+| mateusz.loskot.net | `post`, with `post/drafts` | `:year/:month/:day/:name` | 17 of 20 | None |
+| sigma957.net | `posts`, with `posts/drafts` | `:name` | 19 of 20 | `images` |
+| danielmangum.com | `posts`, in TOML | `:name` | 15 of 20. The rest are named after their date | None |
+| jborza.github.io | `post`, with `post/drafts` | `:year-:month-:day-:name/index` | 17 of 20 | `image` |
+| chriswiegman.com | `posts`, with `drafts` | `:year/:month-:day-:name` | 20 of 20 | `images` |
+
+**It found 2 bugs, both fixed:**
+
+- **Sites that set mounts in `config/_default`,** such as HugoBlox, ignored the temporary folder. Unsaved previews and the promised address didn't work there.
+- **A time written as `9:00:00` was dropped** when scheduling.
+
+**What it can't show:** the older sites use settings that Hugo 0.173 no longer has, so those were renamed in the copies first. A full build confirmed the result on 6 of the 11. The other 5 can't be built here, because of old themes or missing npm packages, so Hugo's own list confirmed the address and status.
 
 **This is 0.1.0,** the first public release.
 

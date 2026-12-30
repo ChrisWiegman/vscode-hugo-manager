@@ -38,7 +38,8 @@ function checkPage(file: string, text: string): number {
 		if (new RegExp(`^${name}: *>`, "m").test(text)) {
 			assert.deepStrictEqual(readFrontMatter(restored!)!.data, data, `${file}: ${name}`);
 		} else {
-			assert.strictEqual(restored, text, `${file}: ${name}`);
+			// "True" is written as "true"
+			assert.strictEqual(typeof value === "boolean" ? restored!.toLowerCase() : restored, typeof value === "boolean" ? text.toLowerCase() : text, `${file}: ${name}`);
 		}
 
 		assert.ok(changed.endsWith(text.slice(readFrontMatter(text)!.bodyStart)), `${file}: body`);
