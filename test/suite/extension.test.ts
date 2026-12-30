@@ -285,6 +285,24 @@ suite("Extension", () => {
 		write(links, updated);
 	});
 
+	test("asks again when more changes than was shown, and leaves an unsent draft here", async () => {
+		await run("schedule");
+		await api.publisher.adjust({ day: first });
+
+		const draft = "content/drafts/unsent.md";
+
+		write(draft, `---\ntitle: Unsent\ndraft: true\n---\n\n${linkTo(third)}\n`);
+		await api.sites.current!.refresh();
+		await api.publisher.confirm("send");
+		assert.strictEqual(relative(), placeOf(third));
+		assert.match(api.publisher.cardFor(active().document.uri.fsPath)!.notes[0], /Check it once more/);
+
+		await api.publisher.confirm("send");
+		await until(() => relative() === placeOf(first), "moved");
+		assert.ok(read(draft).includes(linkTo(first)));
+		assert.deepStrictEqual(lastSent(), [`A\t${placeOf(first)}`, `D\t${placeOf(second)}`, `M\t${links}`].sort());
+	});
+
 	test("leaves a changed image that other pages use", async () => {
 		const image = "assets/shared.png";
 		const other = "content/about.md";

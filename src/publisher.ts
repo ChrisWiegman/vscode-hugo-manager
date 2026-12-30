@@ -31,6 +31,8 @@ interface Plan {
 	result?: Result;
 	busy: boolean;
 	error?: string;
+	/** Why the confirmation is shown again instead of being carried out. */
+	notice?: string;
 }
 
 interface LinkChange {
@@ -167,6 +169,7 @@ export class Publisher implements vscode.Disposable {
 
 		plan.busy = true;
 		plan.error = undefined;
+		plan.notice = undefined;
 		this.changed.fire();
 
 		try {
@@ -462,12 +465,21 @@ export class Publisher implements vscode.Disposable {
 
 		if (!plan || plan.busy) return;
 
+		const shown = scopeOf(plan.result);
+
 		// The time and the page may have moved on since the card was shown
 		await this.calculate(plan);
 
 		const { result } = plan;
 
 		if (plan.busy || !result || result.checks.some((check) => check.blocks)) return;
+
+		if (scopeOf(result) !== shown) {
+			plan.notice = "Something changed since this was shown. Check it once more.";
+			this.changed.fire();
+
+			return;
+		}
 
 		plan.busy = true;
 		this.changed.fire();
@@ -569,6 +581,11 @@ export class Publisher implements vscode.Disposable {
 
 		if (choice && isLive) void vscode.env.openExternal(vscode.Uri.parse(isLive));
 	}
+}
+
+/** What the confirmation promises. When it differs, it has to be shown again. */
+function scopeOf(result: Result | undefined): string | undefined {
+	return result && JSON.stringify([result.to, result.address?.permalink, result.links.map((link) => [link.page.source, link.sends]), result.notes, result.checks.map((check) => check.message)]);
 }
 
 function imagesOf(store: SiteStore, file: string, body: string, data: Data): string[] {
@@ -711,7 +728,7 @@ function describe(plan: Plan): CardState {
 		path: result && mode !== "update" && mode !== "send" && mode !== "save" && (result.to !== result.source || plan.customPath)
 			? { value: result.to, editable: true, moves: result.to !== result.source }
 			: undefined,
-		notes: result?.notes ?? [],
+		notes: [...plan.notice ? [plan.notice] : [], ...result?.notes ?? []],
 		checks,
 		error: plan.error,
 		confirm: blocked
