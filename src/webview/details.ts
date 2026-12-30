@@ -345,7 +345,7 @@ let cardFor: string | undefined;
 const pad = (value: number): string => String(value).padStart(2, "0");
 
 function calendar(card: CardState): HTMLElement {
-	const { day, time, today, planned, suggested } = card.calendar!;
+	const { day, today, planned } = card.calendar!;
 	const month = shownMonth ??= day.slice(0, 7);
 	const [year, number] = month.split("-").map(Number);
 	const first = new Date(Date.UTC(year, number - 1, 1));
@@ -405,19 +405,6 @@ function calendar(card: CardState): HTMLElement {
 			h("button", { class: "icon", "data-key": "next", "aria-label": "Next month", click: () => move(1) }, "›"),
 		),
 		h("div", { class: "days" }, ...WEEKDAYS.map((name) => h("span", { "aria-hidden": "true" }, name)), ...blanks, ...cells),
-		h(
-			"div",
-			{ class: "row time" },
-			h("label", { for: "time" }, "Time"),
-			h("input", {
-				id: "time",
-				type: "time",
-				"data-key": "time",
-				value: time,
-				change: (event: Event) => vscode.postMessage({ type: "plan", time: (event.target as HTMLInputElement).value }),
-			}),
-			suggested && h("span", { class: "hint" }, "Your next free day"),
-		),
 	);
 }
 
@@ -433,12 +420,52 @@ function button(item: Button, click: () => void, disabled = false): HTMLElement 
 	return h("button", { class: item.primary ? "" : "secondary", title: item.title, "data-key": `button-${item.id}`, disabled, click }, item.label);
 }
 
-function renderCard(card: CardState): HTMLElement {
-	return h(
-		"section",
-		{ class: "card", "aria-busy": String(card.busy), "aria-labelledby": "card-heading" },
+const cardStart = h("div", { class: "part" });
+const cardEnd = h("div", { class: "part" });
+const timeInput = h("input", {
+	id: "time",
+	type: "time",
+	change: () => {
+		if (timeInput.value) vscode.postMessage({ type: "plan", time: timeInput.value });
+	},
+	blur: () => {
+		// An empty time isn't used, so show the one that is
+		if (!timeInput.value) timeInput.value = state?.card?.calendar?.time ?? "";
+	},
+});
+const timeHint = h("span", { class: "hint" }, "Your next free day");
+const timeRow = h("div", { class: "row time" }, h("label", { for: "time" }, "Time"), timeInput, timeHint);
+const cardBox = h("section", { class: "card", "aria-labelledby": "card-heading", hidden: true }, cardStart, timeRow, cardEnd);
+
+/** The time stays in place while the rest is replaced, as every digit typed in it changes the card. */
+function renderCard(card: CardState | undefined, isNew: boolean): void {
+	cardBox.hidden = !card;
+	timeRow.hidden = !card?.calendar;
+
+	if (!card) {
+		fill(cardStart);
+		fill(cardEnd);
+
+		return;
+	}
+
+	cardBox.setAttribute("aria-busy", String(card.busy));
+
+	if (card.calendar) {
+		const { time, suggested } = card.calendar;
+
+		if (isNew || document.activeElement !== timeInput) timeInput.value = time;
+
+		timeHint.hidden = !suggested;
+	}
+
+	fill(
+		cardStart,
 		h("h2", { id: "card-heading", tabindex: -1, "data-key": "card-heading" }, card.heading),
 		card.calendar && calendar(card),
+	);
+	fill(
+		cardEnd,
 		card.when && h("p", { class: "when" }, card.when),
 		card.address && h("p", { class: "address" }, card.address),
 		card.path && h(
@@ -478,7 +505,7 @@ let shape = "";
 let state: DetailsState | undefined;
 let focusNext: string | undefined;
 
-app.append(top, main, more, bottom);
+app.append(top, cardBox, main, more, bottom);
 
 function render(): void {
 	if (!state) return;
@@ -515,8 +542,8 @@ function render(): void {
 			notice.new && h("p", { class: "address" }, `New: ${notice.new}`),
 			h("div", { class: "buttons" }, ...notice.buttons.map((item) => button(item, () => vscode.postMessage({ type: "action", id: item.id })))),
 		),
-		card && renderCard(card),
 	);
+	renderCard(card, Boolean(isNewCard));
 
 	const nextShape = JSON.stringify([page?.file, error !== undefined, state.fields.map((field) => [field.id, field.kind, field.multiple, field.more, field.withTime])]);
 

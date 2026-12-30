@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { addDays, dateIn, Day, dayIn, formatLike, localZone, shortDay, timeIn, weekday } from "./dates";
+import { addDays, dateIn, Day, dayIn, formatLike, isTime, localZone, shortDay, timeIn, weekday } from "./dates";
 import { Data, DateText, getField, setField, toList } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage, withoutCode } from "./images";
 import { sameUrl } from "./search";
@@ -69,8 +69,11 @@ function dayInPath(relative: string, template: string): string | undefined {
 export interface Rhythm {
 	/** Days of the week, with 0 for Sunday. */
 	days: number[];
-	time: string;
+	/** The usual time, when there is one. */
+	time?: string;
 }
+
+const DEFAULT_TIME = "08:00";
 
 /** The days and time someone usually posts, or undefined when there is no clear pattern. */
 export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | undefined {
@@ -96,7 +99,12 @@ export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | unde
 
 	const [time, uses] = count(dates.map((date) => timeIn(new Date(date), zone)))[0];
 
-	return { days: days.sort(), time: uses >= dates.length / 2 ? time : "09:00" };
+	return { days: days.sort(), time: uses >= dates.length / 2 ? time : undefined };
+}
+
+/** The time to start with when scheduling: the one from the settings, then the usual one. */
+export function defaultTime(setting: unknown, rhythm?: Rhythm): string {
+	return isTime(setting) ? setting : rhythm?.time ?? DEFAULT_TIME;
 }
 
 /** The first usual posting day from tomorrow that has nothing planned. */

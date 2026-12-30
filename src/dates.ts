@@ -68,6 +68,11 @@ export function isDay(value: string): boolean {
 	return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
 }
 
+/** Whether it's a time as HH:MM. */
+export function isTime(value: unknown): value is string {
+	return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
 /** 04 Jan */
 export function shortDay(day: Day): string {
 	return `${day.slice(8, 10)} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;

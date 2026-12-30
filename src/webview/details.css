@@ -214,6 +214,10 @@ summary {
 	gap: 8px;
 }
 
+.part {
+	display: contents;
+}
+
 .card h2 {
 	font-size: 1.1em;
 	outline: none;
@@ -304,10 +308,6 @@ button.icon {
 
 .day[aria-pressed="true"]::after {
 	background: currentcolor;
-}
-
-.time {
-	margin-top: 8px;
 }
 
 .time input {

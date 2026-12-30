@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import { readFrontMatter } from "../src/frontMatter";
-import { buildSchedules, checkPage, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, publishedPath, publishText, replaceLinks, slugify } from "../src/publish";
+import { buildSchedules, checkPage, defaultTime, draftText, findRhythm, newPath, nextBuild, nextFreeDay, nextRun, plannedDays, publishedPath, publishText, replaceLinks, slugify } from "../src/publish";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, post, tempDir, write } from "./helpers";
 
@@ -46,6 +46,16 @@ describe("posting days", () => {
 
 		assert.deepStrictEqual(rhythm, { days: [1, 3, 5], time: "08:00" });
 		assert.strictEqual(nextFreeDay(rhythm!, new Set(plannedDays(regular, CHICAGO).keys()), "2026-12-30"), "2027-01-06");
+	});
+
+	it("starts at the time from the settings, then the usual one", () => {
+		const usual = { days: [1], time: "17:30" };
+
+		assert.strictEqual(defaultTime("06:15", usual), "06:15");
+		assert.strictEqual(defaultTime("", usual), "17:30");
+		assert.strictEqual(defaultTime("25:00", usual), "17:30");
+		assert.strictEqual(defaultTime("", { days: [1] }), "08:00");
+		assert.strictEqual(defaultTime(undefined), "08:00");
 	});
 
 	it("finds nothing without a clear pattern", () => {

@@ -56,6 +56,14 @@
 					"type": "boolean",
 					"default": true,
 					"description": "Fold the front matter when a page opens. The Details panel shows it instead."
+				},
+				"hugoManager.schedule.defaultTime": {
+					"type": "string",
+					"scope": "resource",
+					"default": "",
+					"pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d)?$",
+					"patternErrorMessage": "Use a 24-hour time, such as 08:00.",
+					"markdownDescription": "Time to start with when scheduling a page, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear."
 				}
 			}
 		},

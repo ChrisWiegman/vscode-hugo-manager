@@ -121,10 +121,25 @@ suite("Extension", () => {
 
 		const file = document.uri.fsPath;
 
+		const settings = vscode.workspace.getConfiguration("hugoManager");
+
 		await run("schedule");
-		await api.publisher.adjust({ day, time: "08:30" });
+		assert.strictEqual(api.publisher.cardFor(file)?.calendar?.time, "08:00");
+		await settings.update("schedule.defaultTime", "06:45", vscode.ConfigurationTarget.Global);
+
+		try {
+			await run("schedule");
+			assert.strictEqual(api.publisher.cardFor(file)?.calendar?.time, "06:45");
+		} finally {
+			await settings.update("schedule.defaultTime", undefined, vscode.ConfigurationTarget.Global);
+		}
+
+		// Typing a time sends 1 change for each digit, and only the last one counts
+		await Promise.all([api.publisher.adjust({ day, time: "01:30" }), api.publisher.adjust({ time: "08:30" })]);
 
 		const card = api.publisher.cardFor(file);
+
+		assert.strictEqual(card?.busy, false);
 		const target = `content/posts/${day.slice(0, 4)}/${day.slice(5)}-my-new-post.md`;
 
 		assert.strictEqual(card?.address, `https://example.com/${day.slice(0, 4)}/${day.slice(5, 7)}/my-new-post/`);

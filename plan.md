@@ -163,10 +163,11 @@ v Posts
 
 **When the guess is wrong, fix it where you see it.** **New** and **Publish** show the path before using it, and it can be edited. The next guess learns from the page that was just made, so there's nothing to save or configure. A clear path pattern showed up in 88% of the main sections studied.
 
-**There are only 2 settings,** and most people will never open them:
+**There are only 3 settings,** and most people will never open them:
 
 - `hugoManager.hugoPath`, for when Hugo isn't on the `PATH`.
 - `hugoManager.frontMatter.fold`, to turn folding off.
+- `hugoManager.schedule.defaultTime`, for when the usual posting time isn't the one to start with.
 
 **A new setting needs a real site that can't work without it.**
 
@@ -232,7 +233,7 @@ v Posts
 **For people who do schedule:**
 
 - **It opens a calendar** showing what's already planned. Any date and time works.
-- **If recent posts follow regular days, the next free one is suggested.** With posts already set for Friday, 01 Jan and Monday, 04 Jan, it suggests Wednesday, 06 Jan at 08:00. Without a clear pattern, it suggests nothing and starts at tomorrow.
+- **If recent posts follow regular days, the next free one is suggested.** With posts already set for Friday, 01 Jan and Monday, 04 Jan, it suggests Wednesday, 06 Jan at 08:00. Without a clear pattern, it suggests nothing and starts at tomorrow, 08:00. A setting changes the time it starts with.
 - **Changing a scheduled date** renames the file to match and updates links to it from other posts. Nothing is live yet, so there's no redirect to set up.
 
 **Scheduling needs an honest message.** A scheduled post appears only when the site is next built after that date. The extension reads the build times from the site's GitHub workflows and shows when the post will really appear. chriswiegman.com builds at 14:00 UTC, so an 08:00 post appears around 08:00 in winter and 09:00 in summer. If it can't find a scheduled build, it says so the first time someone schedules. Only about 10% of the studied sites with a Hugo workflow have one.

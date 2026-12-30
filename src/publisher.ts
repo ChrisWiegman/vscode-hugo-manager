@@ -2,13 +2,13 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Addresses } from "./addresses";
-import { addDays, dayIn, isDay, localZone, longDay, namedDay, shortDay, timeIn } from "./dates";
+import { addDays, dayIn, isDay, isTime, localZone, longDay, namedDay, shortDay, timeIn } from "./dates";
 import { FrontMatterFold } from "./fold";
 import { EditError, getField, readFrontMatter } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage } from "./images";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks } from "./publish";
+import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks } from "./publish";
 import { sameUrl } from "./search";
 import { send, SendError, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
@@ -51,6 +51,7 @@ export class Publisher implements vscode.Disposable {
 	private readonly changed = new vscode.EventEmitter<void>();
 	readonly onDidChange = this.changed.event;
 	private plan?: Plan;
+	private calculations = 0;
 
 	constructor(
 		private readonly addresses: Addresses,
@@ -84,7 +85,7 @@ export class Publisher implements vscode.Disposable {
 
 			plan.suggested = !own && free !== undefined;
 			plan.day = own ? dayIn(own, zone) : free ?? addDays(today, 1);
-			plan.time = own ? timeIn(own, zone) : rhythm?.time ?? "09:00";
+			plan.time = own ? timeIn(own, zone) : defaultTime(vscode.workspace.getConfiguration("hugoManager", vscode.Uri.file(file)).get("schedule.defaultTime"), rhythm);
 		}
 
 		this.plan = plan;
@@ -110,7 +111,7 @@ export class Publisher implements vscode.Disposable {
 			plan.day = change.day;
 		}
 
-		if (change.time && /^\d{2}:\d{2}$/.test(change.time)) plan.time = change.time;
+		if (isTime(change.time)) plan.time = change.time;
 
 		if (change.path !== undefined) {
 			const typed = change.path.trim().replace(/^\/+/, "");
@@ -127,13 +128,22 @@ export class Publisher implements vscode.Disposable {
 	}
 
 	private async calculate(plan: Plan): Promise<void> {
+		const calculation = ++this.calculations;
+
 		plan.busy = true;
 		plan.error = undefined;
 		this.changed.fire();
 
 		try {
-			plan.result = await this.workOut(plan);
+			const result = await this.workOut(plan);
+
+			// The date or time was changed again in the meantime
+			if (calculation !== this.calculations) return;
+
+			plan.result = result;
 		} catch (err) {
+			if (calculation !== this.calculations) return;
+
 			plan.result = undefined;
 			plan.error = err instanceof EditError ? `The front matter needs fixing first. ${err.message}` : errorText(err);
 			this.log.error(errorText(err));
@@ -268,7 +278,7 @@ export class Publisher implements vscode.Disposable {
 
 		const { result } = plan;
 
-		if (!result || result.checks.some((check) => check.blocks)) return;
+		if (plan.busy || !result || result.checks.some((check) => check.blocks)) return;
 
 		plan.busy = true;
 		this.changed.fire();
