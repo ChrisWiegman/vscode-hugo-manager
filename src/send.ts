@@ -78,11 +78,31 @@ function relative(remote: Remote, file: string): string {
 
 const literal = (names: string[]): string[] => names.map((name) => `:(literal)${name}`);
 
-/** Changed files that aren't committed, relative to the repository. */
-async function uncommitted(remote: Remote, paths: string[] = []): Promise<string[]> {
+interface Change {
+	/** Relative to the repository. */
+	name: string;
+	/** Whether it was never committed. */
+	isNew: boolean;
+}
+
+/** Changed files that aren't committed. */
+async function changes(remote: Remote, paths: string[] = []): Promise<Change[]> {
 	const output = await git(remote.top, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ...literal(paths)]);
 
-	return split(output).map((line) => line.slice(3));
+	return split(output).map((line) => ({ name: line.slice(3), isNew: line.startsWith("??") || line.startsWith("A") }));
+}
+
+async function uncommitted(remote: Remote, paths: string[] = []): Promise<string[]> {
+	return (await changes(remote, paths)).map((change) => change.name);
+}
+
+/** Which of these files have changes that aren't committed, and whether each was never committed at all. */
+export async function changedFiles(remote: Remote, files: string[]): Promise<Map<string, Pick<Change, "isNew">>> {
+	if (files.length === 0) return new Map();
+
+	const names = new Map(files.map((file) => [relative(remote, file), file]));
+
+	return new Map((await changes(remote, [...names.keys()])).filter(({ name }) => names.has(name)).map(({ name, isNew }) => [names.get(name)!, { isNew }]));
 }
 
 /** Files in the folder that only exist on this computer in their current form, as absolute paths. */
@@ -98,9 +118,18 @@ export async function unsentFiles(remote: Remote, dir: string): Promise<Set<stri
 }
 
 /** The text of a file as it was last sent, or undefined when it never was. */
-export async function sentText(remote: Remote, file: string): Promise<string | undefined> {
+export function sentText(remote: Remote, file: string): Promise<string | undefined> {
+	return textAt(remote, file, remote.upstream);
+}
+
+/** The text of a file in the last commit, sent or not. */
+export function committedText(remote: Remote, file: string): Promise<string | undefined> {
+	return textAt(remote, file, "HEAD");
+}
+
+async function textAt(remote: Remote, file: string, revision: string): Promise<string | undefined> {
 	try {
-		return await git(remote.top, ["show", `${remote.upstream}:${relative(remote, file)}`]);
+		return await git(remote.top, ["show", `${revision}:${relative(remote, file)}`]);
 	} catch {
 		return undefined;
 	}

@@ -2,7 +2,7 @@ import * as assert from "assert";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { findRemote, Remote, send, SendError, sentText, unsentFiles, waitingCommits } from "../src/send";
+import { changedFiles, findRemote, Remote, send, SendError, sentText, unsentFiles, waitingCommits } from "../src/send";
 import { tempDir, write } from "./helpers";
 
 describe("sending", function() {
@@ -135,6 +135,16 @@ describe("sending", function() {
 		await assert.rejects(send(remote, [file("content/a.md")], "Update"), (err: SendError) => err.conflict);
 
 		assert.strictEqual(git(site, "diff", "--cached", "--name-only"), "staged.txt");
+	});
+
+	it("tells changed files from new ones", async () => {
+		write(site, { "content/a.md": "edited\n", "content/new.md": "x", "content/added.md": "x" });
+		git(site, "add", "content/added.md");
+
+		const found = await changedFiles(remote, ["content/a.md", "content/new.md", "content/added.md", "notes.txt"].map(file));
+
+		assert.deepStrictEqual([...found].sort(), [[file("content/a.md"), { isNew: false }], [file("content/added.md"), { isNew: true }], [file("content/new.md"), { isNew: true }]]);
+		assert.strictEqual((await changedFiles(remote, [])).size, 0);
 	});
 
 	it("stops at a conflict and leaves everything as it was", async () => {

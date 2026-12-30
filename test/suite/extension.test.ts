@@ -225,6 +225,66 @@ suite("Extension", () => {
 		await vscode.commands.executeCommand("workbench.action.files.revert");
 	});
 
+	const write = (name: string, text: string): void => {
+		fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+		fs.writeFileSync(path.join(root, name), text);
+	};
+	const read = (name: string): string => fs.readFileSync(path.join(root, name), "utf8");
+	const today = dayIn(new Date(), localZone());
+	const placeOf = (day: string): string => `content/posts/${day.slice(0, 4)}/${day.slice(5)}-planned.md`;
+	const linkTo = (day: string): string => `[Planned](/${day.slice(0, 4)}/${day.slice(5, 7)}/planned/)`;
+	const [first, second, third] = [40, 80, 120].map((days) => addDays(today, days));
+	const links = "content/links.md";
+	const message = (): string => api.publisher.cardFor(active().document.uri.fsPath)!.checks.map((check) => check.message).join(" ");
+
+	test("sends updated links along when a moved post is sent later", async () => {
+		write(placeOf(first), `---\ntitle: Planned\ntags:\n  - A\ndate: ${first}T14:00:00Z\n---\n\nText\n`);
+		write(links, `---\ntitle: Links\n---\n\n${linkTo(first)}\n`);
+		git("add", "content");
+		git("commit", "--quiet", "-m", "Plan");
+		git("push", "--quiet");
+		await api.sites.current!.refresh();
+
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, placeOf(first))));
+		await run("schedule");
+		await api.publisher.adjust({ day: second });
+		await api.publisher.confirm("local");
+		await until(() => relative() === placeOf(second), "moved");
+		assert.ok(read(links).includes(linkTo(second)));
+
+		await run("send");
+		await api.publisher.confirm("send");
+		assert.deepStrictEqual(lastSent(), [`A\t${placeOf(second)}`, `D\t${placeOf(first)}`, `M\t${links}`].sort());
+	});
+
+	test("never sends other work in a page that links to a moved post", async () => {
+		const sent = read(links);
+
+		write(links, `${sent}Not finished\n`);
+		await api.sites.current!.refresh();
+		await run("schedule");
+		await api.publisher.adjust({ day: third });
+		assert.match(message(), /“Links” links to this page and has other changes/);
+		assert.deepStrictEqual(api.publisher.cardFor(active().document.uri.fsPath)?.confirm, []);
+		await api.publisher.confirm("send");
+		assert.strictEqual(relative(), placeOf(second));
+
+		// Done with the other work, but edited again after the link was updated
+		write(links, sent);
+		await api.sites.current!.refresh();
+		await run("schedule");
+		await api.publisher.adjust({ day: third });
+		await api.publisher.confirm("local");
+		await until(() => relative() === placeOf(third), "moved");
+
+		const updated = read(links);
+
+		write(links, `${updated}Not finished\n`);
+		await run("send");
+		assert.match(message(), /“Links” links to this page and has other changes/);
+		write(links, updated);
+	});
+
 	test("starts 2 drafts in the same second as 2 files", async () => {
 		await run("new");
 

@@ -1,16 +1,17 @@
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Addresses } from "./addresses";
 import { addDays, dayIn, isDay, isTime, localZone, longDay, namedDay, shortDay, timeIn } from "./dates";
 import { FrontMatterFold } from "./fold";
-import { EditError, getField, readFrontMatter } from "./frontMatter";
+import { Data, EditError, getField, readFrontMatter } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage } from "./images";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
 import { Check, checkPage, defaultTime, draftText, findRhythm, nextBuild, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, replaceLinks, todayText } from "./publish";
 import { sameUrl } from "./search";
-import { send, SendError, sentText, waitingCommits } from "./send";
+import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isInside, Page, SitePage } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
@@ -32,6 +33,23 @@ interface Plan {
 	error?: string;
 }
 
+interface LinkChange {
+	page: SitePage;
+	from: string;
+	to: string;
+	/** Whether the page goes along. One the site doesn't link from yet only changes here. */
+	sends: boolean;
+}
+
+/** A page whose link was updated for another page, for as long as the site doesn't know. */
+interface PendingLink {
+	source: string;
+	/** Address the link has on the site. */
+	from: string;
+	/** Of the text after the link was updated, to notice other edits. */
+	hash: string;
+}
+
 interface Result {
 	source: string;
 	to: string;
@@ -40,7 +58,9 @@ interface Result {
 	/** Also sets the date to today. Only for pages where that makes sense. */
 	changeWithToday?: (text: string) => string;
 	address?: Page;
-	links: { page: SitePage; from: string; to: string }[];
+	links: LinkChange[];
+	/** Links that were updated earlier and still have to be sent along. */
+	pending: PendingLink[];
 	checks: Check[];
 	notes: string[];
 	title: string;
@@ -48,6 +68,7 @@ interface Result {
 
 const NO_BUILD_KEY = "toldAboutBuilds";
 const MOVED_KEY = "movedFrom";
+const LINKS_KEY = "linksUpdatedFor";
 
 /** What the button for keeping a draft online says. */
 export function saveLabel(host: string | undefined): string {
@@ -247,14 +268,19 @@ export class Publisher implements vscode.Disposable {
 			if (dated !== text && sameUrl((await predictPage(hugoPath(), store.root, config, source, dated))?.url ?? "", address?.url ?? "")) changeWithToday = withToday;
 		}
 
-		const links: Result["links"] = [];
+		const links: LinkChange[] = [];
+		const pending = await this.pendingLinks(store, source);
 
-		if (mode === "schedule" && page?.status === "scheduled" && page.url && address?.url && !sameUrl(page.url, address.url)) {
+		if ((mode === "schedule" || mode === "publish") && page?.status === "scheduled" && page.url && address?.url && !sameUrl(page.url, address.url)) {
 			for (const other of store.pages) {
-				if (other.file !== file && replaceLinks(other.body, page.url, address.url) !== undefined) links.push({ page: other, from: page.url, to: address.url });
+				if (other.file !== file && replaceLinks(other.body, page.url, address.url) !== undefined) links.push({ page: other, from: page.url, to: address.url, sends: true });
 			}
 
 			if (links.length > 0) notes.push(`Links to it are updated in ${links.map((link) => displayTitle(link.page)).join(", ")}.`);
+		}
+
+		for (const other of await this.unfinishedLinks(store, links, pending)) {
+			checks.unshift({ message: `“${other}” links to this page and has other changes that weren't sent. Send or undo those first, so they don't go along.`, blocks: true });
 		}
 
 		if (mode === "revert") notes.push("Links to this page stop working once the site is next built.");
@@ -273,7 +299,7 @@ export class Publisher implements vscode.Disposable {
 			}
 		}
 
-		return { source, to, date, change, changeWithToday, address, links, checks, notes, title };
+		return { source, to, date, change, changeWithToday, address, links, pending, checks, notes, title };
 	}
 
 	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */
@@ -308,6 +334,87 @@ export class Publisher implements vscode.Disposable {
 		const others = Object.entries(this.moves(store)).filter(([name]) => name !== source);
 
 		await this.state.update(`${MOVED_KEY}:${store.root}`, Object.fromEntries(others));
+	}
+
+	private allLinks(store: SiteStore): Record<string, PendingLink[]> {
+		return this.state.get<Record<string, PendingLink[]>>(`${LINKS_KEY}:${store.root}`) ?? {};
+	}
+
+	private allLinksExcept(store: SiteStore, source: string): Record<string, PendingLink[]> {
+		return Object.fromEntries(Object.entries(this.allLinks(store)).filter(([name]) => name !== source));
+	}
+
+	/** Pages whose link to this one was updated, for as long as the last commit still has the old link. */
+	private async pendingLinks(store: SiteStore, source: string): Promise<PendingLink[]> {
+		const { remote } = store;
+
+		if (!remote) return [];
+
+		const links = await Promise.all((this.allLinks(store)[source] ?? []).map(async (link) => {
+			const file = path.join(store.root, link.source);
+
+			return fs.existsSync(file) && linksTo(await committedText(remote, file), link.from) ? link : undefined;
+		}));
+
+		return links.filter((link) => link !== undefined);
+	}
+
+	/** Remembers which pages have to be sent along, as that can happen much later or fail the first time. */
+	private async rememberLinks(store: SiteStore, result: Result, updated: LinkChange[]): Promise<void> {
+		const others = this.allLinksExcept(store, result.source);
+		const links = new Map(result.pending.map((link) => [link.source, link]));
+
+		for (const { page, from } of updated) {
+			links.set(page.source, { source: page.source, from: links.get(page.source)?.from ?? from, hash: await hashOf(page.file) });
+		}
+
+		if (links.size > 0) others[result.to] = [...links.values()];
+
+		await this.state.update(`${LINKS_KEY}:${store.root}`, others);
+	}
+
+	private async forgetLinks(store: SiteStore, source: string): Promise<void> {
+		await this.state.update(`${LINKS_KEY}:${store.root}`, this.allLinksExcept(store, source));
+	}
+
+	/**
+	 * Titles of pages that have to go along but hold other work that would go with them. Pages the site
+	 * doesn't link from yet are marked to stay here instead.
+	 */
+	private async unfinishedLinks(store: SiteStore, links: LinkChange[], pending: PendingLink[]): Promise<Set<string>> {
+		const { remote } = store;
+		const found = new Set<string>();
+
+		if (!remote) return found;
+
+		const changed = await changedFiles(remote, [...links.map((link) => link.page.file), ...pending.map((link) => path.join(store.root, link.source))]);
+		const titleOf = (file: string): string => {
+			const page = store.pageFor(file);
+
+			return page ? displayTitle(page) : path.basename(file);
+		};
+
+		for (const link of pending) {
+			const file = path.join(store.root, link.source);
+
+			if (changed.has(file) && await hashOf(file) !== link.hash) found.add(titleOf(file));
+		}
+
+		for (const link of links) {
+			const { file, source } = link.page;
+			const isDirty = vscode.workspace.textDocuments.some((document) => document.uri.fsPath === file && document.isDirty);
+			const own = pending.some((item) => item.source === source);
+
+			if (!isDirty && (own || !changed.has(file))) continue;
+
+			if (own || linksTo(await committedText(remote, file), link.from)) {
+				found.add(titleOf(file));
+			} else {
+				link.sends = false;
+			}
+		}
+
+		return found;
 	}
 
 	private buildNotes(plan: Plan, date: Date): string[] {
@@ -347,11 +454,11 @@ export class Publisher implements vscode.Disposable {
 		const target = path.join(store.root, result.to);
 
 		try {
-			const updated: string[] = [];
+			const updated: LinkChange[] = [];
 			const change = id === "sendToday" ? result.changeWithToday ?? result.change : result.change;
 
 			if (mode !== "send") {
-				const steps = result.links.map((link) => linkStep(link, (changed) => updated.push(changed)));
+				const steps = result.links.map((link) => linkStep(link, () => updated.push(link)));
 
 				// The confirmation belongs to the new path from here on
 				await this.fold.keep(vscode.Uri.file(file), () => changePage(new EditorHost(store, file), result.source, result.to, change, steps));
@@ -360,12 +467,14 @@ export class Publisher implements vscode.Disposable {
 			// Sending can come much later, and the old file has to go from the site then too
 			if (result.to !== result.source && store.remote) await this.rememberMove(store, result.source, result.to);
 
+			if (store.remote) await this.rememberLinks(store, result, updated.filter((link) => link.sends));
+
 			if (mode === "schedule") await this.state.update(`${NO_BUILD_KEY}:${store.root}`, true);
 
 			this.plan = undefined;
 			this.changed.fire();
 
-			const sent = id !== "local" && await this.send(store, target, result, mode, updated);
+			const sent = id !== "local" && await this.send(store, target, result, mode);
 
 			this.addresses.forget(file);
 			await store.refresh();
@@ -381,20 +490,18 @@ export class Publisher implements vscode.Disposable {
 		}
 	}
 
-	private async send(store: SiteStore, target: string, result: Result, mode: CardMode, updated: string[]): Promise<boolean> {
+	private async send(store: SiteStore, target: string, result: Result, mode: CardMode): Promise<boolean> {
 		if (!store.remote) return false;
 
 		const text = await fs.promises.readFile(target, "utf8");
 		const matter = readFrontMatter(text);
-		const images = imageReferences(matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {})
-			.filter((image) => !isExternal(image.path))
-			.map((image) => resolveImage(image.path, target, store.root, store.config!))
-			.filter((file) => file !== undefined);
+		const images = imagesOf(store, target, matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {});
+		const linked = (this.allLinks(store)[result.to] ?? []).map((link) => path.join(store.root, link.source));
 		// Something new can be in the old place by now, which isn't part of this page
 		const before = this.movedFrom(store, result.to)
 			.map((source) => path.join(store.root, movedPath(source)))
 			.filter((old) => !fs.existsSync(old));
-		const files = [target, ...before, ...images, ...updated, ...before.length > 0 && isBundleFile(target) ? [path.dirname(target)] : []];
+		const files = [target, ...before, ...images, ...linked, ...before.length > 0 && isBundleFile(target) ? [path.dirname(target)] : []];
 
 		try {
 			await vscode.window.withProgress(
@@ -402,6 +509,7 @@ export class Publisher implements vscode.Disposable {
 				() => send(store.remote!, files, messageFor(mode, result, store.typeFor(target))),
 			);
 			await this.forgetMove(store, result.to);
+			await this.forgetLinks(store, result.to);
 
 			return true;
 		} catch (err) {
@@ -441,6 +549,21 @@ export class Publisher implements vscode.Disposable {
 	}
 }
 
+function imagesOf(store: SiteStore, file: string, body: string, data: Data): string[] {
+	return imageReferences(body, data)
+		.filter((image) => !isExternal(image.path))
+		.map((image) => resolveImage(image.path, file, store.root, store.config!))
+		.filter((image) => image !== undefined);
+}
+
+function linksTo(text: string | undefined, url: string): boolean {
+	return text !== undefined && replaceLinks(text.slice(readFrontMatter(text)?.bodyStart ?? 0), url, url) !== undefined;
+}
+
+async function hashOf(file: string): Promise<string> {
+	return createHash("sha256").update(await fs.promises.readFile(file)).digest("hex");
+}
+
 /** The part of a page that moves, which is the whole folder for a bundle. */
 function movedPath(source: string): string {
 	return isBundleFile(source) ? path.posix.dirname(source) : source;
@@ -469,7 +592,7 @@ function messageFor(mode: CardMode, result: Result, type: ContentType | undefine
 }
 
 /** Updates links in another page, leaving edits that aren't saved there unsaved. */
-function linkStep(link: Result["links"][number], onSaved: (file: string) => void): Step {
+function linkStep(link: Result["links"][number], onSaved: () => void): Step {
 	let before: string | undefined;
 	let saved = false;
 
@@ -488,8 +611,9 @@ function linkStep(link: Result["links"][number], onSaved: (file: string) => void
 
 			if (!saved) return;
 
-			await document.save();
-			onSaved(link.page.file);
+			if (!await document.save()) throw new Error(`The link in “${displayTitle(link.page)}” couldn't be saved.`);
+
+			onSaved();
 		},
 		async undo() {
 			if (before === undefined) return;
@@ -498,7 +622,7 @@ function linkStep(link: Result["links"][number], onSaved: (file: string) => void
 
 			await applyText(document, before);
 
-			if (saved) await document.save();
+			if (saved && document.isDirty && !await document.save()) throw new Error(`“${displayTitle(link.page)}” couldn't be saved.`);
 		},
 	};
 }
