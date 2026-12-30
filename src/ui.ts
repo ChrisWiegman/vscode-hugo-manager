@@ -49,7 +49,6 @@ export function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
-/** The page of a webview, which can only run the extension's own script. */
 /** Where a file is after files or the folders around it were moved. */
 export function movedTo(file: string, { files }: vscode.FileRenameEvent): string {
 	const move = files.find(({ oldUri }) => file === oldUri.fsPath || file.startsWith(oldUri.fsPath + path.sep));
@@ -57,12 +56,13 @@ export function movedTo(file: string, { files }: vscode.FileRenameEvent): string
 	return move ? move.newUri.fsPath + file.slice(move.oldUri.fsPath.length) : file;
 }
 
+/** The page of a webview, which can only run the extension's own script. */
 export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, name: string, frames = "'none'"): string {
 	const uri = (file: string): string => webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "dist", "webview", file)).toString();
 	const nonce = crypto.randomBytes(16).toString("base64url");
 	const policy = [
 		"default-src 'none'",
-		`img-src ${webview.cspSource}`,
+		`img-src ${webview.cspSource}${frames === "'none'" ? "" : ` ${frames}`}`,
 		`style-src ${webview.cspSource}`,
 		`script-src 'nonce-${nonce}'`,
 		`frame-src ${frames}`,

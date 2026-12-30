@@ -34,6 +34,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **The Details panel counts for you:** the characters in the title and description, how much you wrote since you opened the page and how long it takes to read.
 - **The preview is your real site,** with drafts and scheduled pages. It updates while you type, before you save. On site pages it replaces VS Code's Markdown preview.
 - **The preview follows you.** It scrolls along with the editor, and double-clicking a paragraph takes you to it in the text. It can show the page as a phone, tablet or desktop does, and in light or dark if the site has both.
+- **Card shows how a link to the page looks** on other sites, read from the built page, and says when its image or description is missing.
 - **Live addresses are protected.** If an edit would change the URL of a published page, the extension keeps the old one or redirects it.
 
 ## Publishing

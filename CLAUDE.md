@@ -60,6 +60,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `search.ts` and `images.ts`: find pages and images.
 - `overlay.ts`: a temporary folder that Hugo reads ahead of `content/`, for unsaved text.
 - `blocks.ts`: finds the same paragraph in the text and on the page, for the preview.
+- `card.ts`: reads what a built page shares with other sites.
 - `proxy.ts`: sits between the preview and `hugo server`, so any site can be shown in a panel. It adds `webview/frame.ts` to every page.
 
 **With `vscode`:**

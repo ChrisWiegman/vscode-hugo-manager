@@ -2,6 +2,7 @@ import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as vscode from "vscode";
 import { Block, blocksAt, lineOf } from "./blocks";
+import { readShared, SharedImage, shareNotes } from "./card";
 import { dayIn } from "./dates";
 import { getField, readFrontMatter } from "./frontMatter";
 import { FromPreview, ToPreview } from "./messages";
@@ -148,6 +149,12 @@ function savedUrl(server: PreviewServer, store: SiteStore, file: string): string
 	return url && server.origin + url;
 }
 
+function siteName(store: SiteStore): string {
+	const { baseUrl } = store.config!;
+
+	return URL.canParse(baseUrl) ? new URL(baseUrl).host : store.root;
+}
+
 /** Shows the page being edited as it will look on the site. */
 export class Preview implements vscode.Disposable {
 	private panel?: vscode.WebviewPanel;
@@ -232,6 +239,8 @@ export class Preview implements vscode.Disposable {
 				const uri = vscode.Uri.parse(message.url);
 
 				if (/^(?:https?|mailto)$/.test(uri.scheme)) void vscode.env.openExternal(uri);
+			} else if (message.type === "card") {
+				void this.showCard().catch((err: unknown) => this.log.warn(`Could not read the card: ${errorText(err)}`));
 			} else if (message.type === "source") {
 				void this.showSource(message.blocks);
 			} else if (message.id === "install") {
@@ -281,6 +290,40 @@ export class Preview implements vscode.Disposable {
 
 			void this.panel?.webview.postMessage({ type: "scroll", blocks: top < bodyLine ? [] : blocksAt(text.slice(bodyStart), top - bodyLine) } satisfies ToPreview);
 		}, SCROLL_DELAY_MS);
+	}
+
+	/** Reads what the built page says about itself, as only the theme knows what it shares. */
+	private async showCard(): Promise<void> {
+		const { shown, server } = this;
+
+		if (!shown || !server) return;
+
+		const url = server.origin + shown.url;
+		const page = readShared(await (await fetch(url)).text(), url);
+		let image: SharedImage | undefined;
+
+		if (page.image.startsWith(`${server.origin}/`)) {
+			const answer = await fetch(page.image);
+
+			image = { found: answer.ok, size: (await answer.arrayBuffer()).byteLength, type: answer.headers.get("content-type") ?? "" };
+		}
+
+		const document = await vscode.workspace.openTextDocument(shown.file);
+		const description = String(getField(readFrontMatter(document.getText())?.data ?? {}, ["description"]) ?? "").trim();
+
+		if (this.shown?.url !== shown.url) return;
+
+		void this.panel?.webview.postMessage({
+			type: "card",
+			card: {
+				title: page.title,
+				description: page.description,
+				site: siteName(server.store),
+				image: image?.found ? page.image : undefined,
+				alt: page.alt,
+				notes: [...shareNotes(page, image, { description }), ...page.image && !image ? [`The image is on another site and isn't shown here: ${page.image}`] : []],
+			},
+		} satisfies ToPreview);
 	}
 
 	/** Goes to the paragraph that was double-clicked on the page. */

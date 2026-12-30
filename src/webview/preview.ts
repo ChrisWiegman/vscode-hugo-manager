@@ -1,10 +1,11 @@
-import type { FromFrame, FromPreview, ToFrame, ToPreview } from "../messages";
+import type { FromFrame, FromPreview, ShareCard, ToFrame, ToPreview } from "../messages";
 import { h } from "./dom";
 import "./preview.css";
 
 interface Choices {
 	size: string;
 	theme: string;
+	card?: boolean;
 }
 
 declare function acquireVsCodeApi(): { postMessage(message: FromPreview): void; getState(): Choices | undefined; setState(state: Choices): void };
@@ -22,7 +23,7 @@ let frame: HTMLIFrameElement | undefined;
 let shown: string | undefined;
 let place: Extract<ToFrame, { hugoManager: "scroll" }> | undefined;
 
-function choice(label: string, key: keyof Choices, options: [string, string][], changed: () => void): HTMLSelectElement {
+function choice(label: string, key: "size" | "theme", options: [string, string][], changed: () => void): HTMLSelectElement {
 	const select = h("select", { "aria-label": label, title: label, change: () => {
 		choices[key] = select.value;
 		vscode.setState(choices);
@@ -36,10 +37,38 @@ function choice(label: string, key: keyof Choices, options: [string, string][], 
 
 const size = choice("Size of the page", "size", [["", "Fit"], ["phone", "Phone"], ["tablet", "Tablet"], ["desktop", "Desktop"]], () => resize());
 const theme = choice("Colors of the page", "theme", [["", "Automatic"], ["light", "Light"], ["dark", "Dark"]], () => toFrame({ hugoManager: "theme", theme: choices.theme }));
-const bar = h("div", { class: "bar", hidden: true }, size, theme);
+const cardButton = h("button", { class: "secondary", title: "Show how a link to this page looks on other sites", click: () => {
+	choices.card = !choices.card;
+	vscode.setState(choices);
+	showCard();
+} }, "Card");
+const bar = h("div", { class: "bar", hidden: true }, size, theme, cardButton);
+const card = h("section", { class: "share", "aria-label": "How a link looks on other sites", hidden: true });
+
+/** Asks for the card when it's open. It arrives a moment later. */
+function showCard(): void {
+	cardButton.setAttribute("aria-pressed", String(Boolean(choices.card)));
+
+	if (choices.card) {
+		vscode.postMessage({ type: "card" });
+	} else {
+		card.hidden = true;
+	}
+}
+
+function renderCard({ title, description, site, image, alt, notes }: ShareCard): void {
+	card.hidden = !choices.card;
+	card.replaceChildren(
+		h("div", { class: "link-card" }, ...[
+			image && h("img", { src: image, alt }),
+			h("div", { class: "text" }, h("span", { class: "hint" }, site), h("strong", {}, title), h("span", { class: "description" }, description)),
+		].filter((item) => item instanceof HTMLElement)),
+		...notes.map((note) => h("p", { class: "hint" }, note)),
+	);
+}
 
 theme.hidden = true;
-app.append(bar, error, message, stage);
+app.append(bar, error, message, card, stage);
 
 function toFrame(data: ToFrame): void {
 	frame?.contentWindow?.postMessage(data, "*");
@@ -80,6 +109,7 @@ function fromFrame(data: Partial<FromFrame> | undefined): void {
 			if (place) toFrame(place);
 
 			place = undefined;
+			showCard();
 			break;
 	}
 }
@@ -96,6 +126,12 @@ window.addEventListener("message", ({ data, source }: MessageEvent<ToPreview | F
 	if (data.type === "scroll") {
 		place = { hugoManager: "scroll", blocks: data.blocks };
 		toFrame(place);
+
+		return;
+	}
+
+	if (data.type === "card") {
+		renderCard(data.card);
 
 		return;
 	}
@@ -126,7 +162,10 @@ window.addEventListener("message", ({ data, source }: MessageEvent<ToPreview | F
 	shown = data.url ?? shown;
 	stage.hidden = bar.hidden = !frame || Boolean(data.message);
 
-	if (data.message) shown = undefined;
+	if (data.message) {
+		shown = undefined;
+		card.hidden = true;
+	}
 
 	resize();
 });

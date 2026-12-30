@@ -27,6 +27,50 @@ body {
 	width: auto;
 }
 
+.bar button[aria-pressed="true"] {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+
+.share {
+	max-height: 60%;
+	padding: 12px;
+	overflow-y: auto;
+	border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.share p {
+	margin: 8px 0 0;
+}
+
+.link-card {
+	max-width: 420px;
+	overflow: hidden;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	border-radius: 8px;
+}
+
+.link-card img {
+	display: block;
+	width: 100%;
+	aspect-ratio: 1.91;
+	object-fit: cover;
+}
+
+.link-card .text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 12px;
+}
+
+.link-card .description {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
 .stage {
 	flex: 1;
 	min-height: 0;

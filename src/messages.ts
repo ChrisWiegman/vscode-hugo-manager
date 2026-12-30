@@ -135,9 +135,21 @@ export type FromImages =
 
 export type ToPreview =
 	| { type: "show"; url?: string; message?: string; error?: string; button?: Button }
-	| { type: "scroll"; blocks: Block[] };
+	| { type: "scroll"; blocks: Block[] }
+	| { type: "card"; card: ShareCard };
 
-export type FromPreview = { type: "ready" } | { type: "link"; url: string } | { type: "button"; id: string } | { type: "source"; blocks: Block[] };
+/** What a link to the page looks like on other sites. */
+export interface ShareCard {
+	title: string;
+	description: string;
+	site: string;
+	/** Only set when the image can be shown. */
+	image?: string;
+	alt: string;
+	notes: string[];
+}
+
+export type FromPreview = { type: "ready" } | { type: "card" } | { type: "link"; url: string } | { type: "button"; id: string } | { type: "source"; blocks: Block[] };
 
 /** Between the preview and the script that runs inside the site. */
 export type ToFrame = { hugoManager: "scroll"; blocks: Block[] } | { hugoManager: "theme"; theme: string };
