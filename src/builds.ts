@@ -12,6 +12,8 @@ export interface Schedule {
 
 /** A workflow that builds the site and puts it online. */
 export interface Build {
+	/** Name of the workflow file. */
+	file: string;
 	schedules: Schedule[];
 	/** Which pushes start it, or undefined when none do. */
 	push?: { branches?: string[]; ignoredBranches?: string[]; paths?: string[]; ignoredPaths?: string[] };
@@ -127,6 +129,7 @@ export function findBuilds(root: string): Build[] {
 				const push = isMap(on.push) ? on.push : {};
 
 				return [{
+					file,
 					schedules,
 					push: "push" in on
 						? { branches: strings(push.branches), ignoredBranches: strings(push["branches-ignore"]), paths: strings(push.paths), ignoredPaths: strings(push["paths-ignore"]) }

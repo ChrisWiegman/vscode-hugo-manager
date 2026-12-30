@@ -1,4 +1,5 @@
 import type { Block } from "./blocks";
+import type { LiveRow } from "./live";
 
 export type FieldKind = "text" | "longText" | "number" | "boolean" | "date" | "list" | "taxonomy" | "image" | "readonly";
 
@@ -86,6 +87,8 @@ export interface DetailsState {
 	/** What is worth fixing in a page that isn't live yet, or only the empty fields of one that is. */
 	checks: CheckState[];
 	notice?: { text: string; old?: string; new?: string; warning: boolean; buttons: Button[] };
+	/** Set for a page that should be online. The rows are there once someone has asked for them. */
+	live?: { checking: boolean; time?: string; rows: LiveRow[]; canSignIn: boolean };
 	/** Pages that link here, and others about the same things. */
 	linkedFrom: PageRow[];
 	related: PageRow[];
@@ -108,6 +111,8 @@ export type FromDetails =
 	| { type: "body" }
 	| { type: "show"; offset?: number; field?: string; line?: number }
 	| { type: "openAddress" }
+	| { type: "live"; signIn: boolean }
+	| { type: "openLive"; index: number }
 	| { type: "page"; file: string; insert: boolean }
 	| { type: "plan"; day?: string; time?: string; path?: string }
 	| { type: "confirm"; id: string }

@@ -21,6 +21,8 @@ export interface Remote {
 	upstream: string;
 	/** Name of the service it's on, when it's a known one. */
 	host?: string;
+	/** Owner and name on GitHub. */
+	repo?: string;
 }
 
 const HOSTS = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "codeberg.org": "Codeberg" };
@@ -58,8 +60,10 @@ export async function findRemote(root: string): Promise<Remote | undefined> {
 		const url = await git(root, ["remote", "get-url", remote]).catch(() => "");
 		const host = Object.entries(HOSTS).find(([name]) => new RegExp(`(?:^|[@/.])${name.replace(".", "\\.")}[:/]`, "i").test(url))?.[1];
 
+		const repo = host === "GitHub" ? /[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/.exec(url.trim())?.[1] : undefined;
+
 		// Git resolves links in the path, so compare against the real one
-		return { top: fs.realpathSync(top), remote, branch, upstream, host };
+		return { top: fs.realpathSync(top), remote, branch, upstream, host, repo };
 	} catch {
 		return undefined;
 	}
@@ -142,6 +146,18 @@ async function textAt(remote: Remote, file: string, revision: string): Promise<s
 	} catch {
 		return undefined;
 	}
+}
+
+/** The commit that last changed a file, among those that were sent. */
+export async function sentCommit(remote: Remote, file: string): Promise<string | undefined> {
+	return (await git(remote.top, ["log", "-1", "--format=%H", remote.upstream, "--", `:(literal)${relative(remote, file)}`])).trim() || undefined;
+}
+
+/** Whether a revision has a commit. One this computer doesn't know yet has to be newer than what was sent. */
+export async function hasCommit(remote: Remote, revision: string, commit: string): Promise<boolean> {
+	if (!await git(remote.top, ["cat-file", "-e", `${revision}^{commit}`]).then(() => true, () => false)) return true;
+
+	return git(remote.top, ["merge-base", "--is-ancestor", commit, revision]).then(() => true, () => false);
 }
 
 /** When the site was last changed, as far as this computer knows. */

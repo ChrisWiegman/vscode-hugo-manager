@@ -2,6 +2,9 @@
 // Used by the extension and by the script in the preview.
 
 const KEY_LENGTH = 40;
+/** Addresses and titles can hold brackets of their own. */
+const LINK_TARGET = /\]\((?:[^()"]|\([^()]*\)|"[^"]*")*\)|\]\[[^\]]*\]/g;
+const IMAGE = /!\[[^\]]*\]\((?:[^()"]|\([^()]*\)|"[^"]*")*\)/g;
 
 export interface Block {
 	/** Start of the text, with only its letters and digits. */
@@ -17,29 +20,29 @@ export interface SourceBlock extends Block {
 }
 
 /** Hugo changes quotes, dashes and spaces, so only letters and digits are compared. */
-export function keyOf(text: string): string {
-	return text.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase().slice(0, KEY_LENGTH);
+export function keyOf(text: string, length = KEY_LENGTH): string {
+	return text.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase().slice(0, length);
 }
 
 /** Text of 1 line without what Markdown and Hugo take away. */
 function plain(line: string): string {
 	return line
 		.replace(/\{\{[<%].*?[>%]\}\}/g, "")
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-		.replace(/\]\([^)]*\)|\]\[[^\]]*\]/g, "]")
+		.replace(IMAGE, "")
+		.replace(LINK_TARGET, "]")
 		.replace(/\[\^[^\]]+\]/g, "")
 		.replace(/<\/?[a-z][^<>]*>/gi, "")
 		.replace(/&#?\w+;/g, "");
 }
 
-export function blocksOf(body: string): SourceBlock[] {
+export function blocksOf(body: string, length = KEY_LENGTH): SourceBlock[] {
 	const blocks: SourceBlock[] = [];
 	const seen = new Map<string, number>();
 	let open: { line: number; text: string; isHeading: boolean } | undefined;
 	let fence: string | undefined;
 
 	const close = (): void => {
-		const key = open && keyOf(open.text);
+		const key = open && keyOf(open.text, length);
 
 		if (open && key) {
 			const same = `${open.isHeading}${key}`;
@@ -55,7 +58,7 @@ export function blocksOf(body: string): SourceBlock[] {
 		open ??= { line, text: "", isHeading };
 
 		// Only the start is needed
-		if (open.text.length < 400) open.text += `${text} `;
+		if (open.text.length < length * 10) open.text += `${text} `;
 	};
 
 	for (const [i, line] of body.split(/\r?\n/).entries()) {

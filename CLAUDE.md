@@ -56,6 +56,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `stats.ts`: counts words, headings, links and images.
 - `types.ts`: detects content types, fields, file names and drafts.
 - `publish.ts`: dates, free days, paths and checks. `transaction.ts` changes and moves the file.
+- `live.ts`: compares the public page with what was sent and reads the build on GitHub. Only when someone asks.
 - `send.ts`: commits 1 page and pushes it.
 - `search.ts` and `images.ts`: find pages and images.
 - `imageFiles.ts`: names, places and duplicates of new images. `importImage.ts` picks, pastes and drops them, and `changeImage.ts` renames and replaces those the site has.

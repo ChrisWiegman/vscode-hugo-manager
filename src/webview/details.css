@@ -158,6 +158,34 @@ textarea {
 	margin-top: 2px;
 }
 
+.live {
+	margin-top: 8px;
+}
+
+.state {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 6px;
+	border: 2px solid var(--vscode-disabledForeground);
+	border-radius: 50%;
+}
+
+.state.ok {
+	border-color: var(--vscode-charts-green);
+	background: var(--vscode-charts-green);
+}
+
+.state.busy {
+	border-color: var(--vscode-charts-blue);
+}
+
+.state.failed {
+	border-color: var(--vscode-errorForeground);
+	border-radius: 0;
+	background: var(--vscode-errorForeground);
+}
+
 .pages ul {
 	margin: 4px 0;
 	padding: 0;

@@ -7,6 +7,7 @@ import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, set
 import { listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageRow, PageState, ToDetails } from "./messages";
+import { checkLive } from "./live";
 import { pencilledDay } from "./planner";
 import { checkPage } from "./publish";
 import { checkState, Publisher, saveLabel } from "./publisher";
@@ -14,6 +15,7 @@ import { relatedPages } from "./related";
 import { displayTitle, SitePage } from "./site";
 import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
 import { pageStats, statsText } from "./stats";
+import { hasCommit, sentCommit, sentText } from "./send";
 import { suggestTerms } from "./terms";
 import { ContentType, detectFields, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
@@ -38,6 +40,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private lastEdit = 0;
 	private pendingFocus?: string;
 	private nearby?: { page: SitePage; links: unknown; rows: Pick<DetailsState, "linkedFrom" | "related"> };
+	private live?: { file: string; checking: boolean; time?: Date; rows: Awaited<ReturnType<typeof checkLive>> };
 	/** Words each page had when it was opened. */
 	private readonly wordsBefore = new Map<string, number>();
 	private imagePaths?: { store: SiteStore; pages: unknown; paths: Promise<string[]> };
@@ -168,6 +171,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		this.lastFile = this.file;
 		this.file = file;
 		this.change = undefined;
+		this.live = undefined;
 		this.lastEdit = 0;
 		setContext("hugoManager.isContent", file !== undefined);
 		// VS Code hides the buttons of its own Markdown previews for this
@@ -238,6 +242,16 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				const page = store.pageFor(file);
 
 				if (page?.permalink) await vscode.env.openExternal(vscode.Uri.parse(page.permalink));
+
+				break;
+			}
+			case "live":
+				await this.askLive(store, file, message.signIn);
+				break;
+			case "openLive": {
+				const url = this.live?.rows[message.index]?.url;
+
+				if (url) await vscode.env.openExternal(vscode.Uri.parse(url));
 
 				break;
 			}
@@ -486,11 +500,56 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		state.stats = statsText(stats, this.wordsBefore.get(file), !vscode.extensions.getExtension(WORD_COUNT_EXTENSION));
 
+		state.live = this.liveState(store, page, file);
+
 		if (page) Object.assign(state, this.neighbours(store, page));
 
 		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
 
 		return state;
+	}
+
+	/** Looks online whether the page is there. This only happens when someone asks for it. */
+	private async askLive(store: SiteStore, file: string, signIn: boolean): Promise<void> {
+		const page = store.pageFor(file);
+		const { remote } = store;
+
+		if (!page || !remote || this.live?.checking) return;
+
+		this.live = { file, checking: true, rows: [] };
+		this.refresh();
+
+		try {
+			const session = remote.repo && store.builds.length > 0 ? await vscode.authentication.getSession("github", ["repo"], signIn ? { createIfNone: true } : { silent: true }) : undefined;
+			const [text, commit] = await Promise.all([sentText(remote, file), sentCommit(remote, file)]);
+			const matter = readFrontMatter(text ?? "");
+			const rows = await checkLive({
+				permalink: page.permalink,
+				title: String(getField(matter?.data ?? {}, ["title"]) ?? page.title),
+				body: (text ?? "").slice(matter?.bodyStart ?? 0),
+				publishDate: page.publishDate ? new Date(page.publishDate) : undefined,
+				github: remote.repo && commit
+					? { repo: remote.repo, branch: remote.branch, workflows: store.builds.map((build) => build.file), token: session?.accessToken, includes: (revision) => hasCommit(remote, revision, commit) }
+					: undefined,
+			});
+
+			this.live = { file, checking: false, time: new Date(), rows };
+		} catch (err) {
+			this.live = undefined;
+			throw err;
+		} finally {
+			this.refresh();
+		}
+	}
+
+	private liveState(store: SiteStore, page: SitePage | undefined, file: string): DetailsState["live"] {
+		if (page?.kind !== "page" || page.status !== "published" || !store.remote || !store.online.has(file) || !/^https?:\/\/(?!localhost|example\.(?:org|com)\b)/.test(page.permalink)) return undefined;
+
+		if (this.live?.file !== file) return { checking: false, rows: [], canSignIn: false };
+
+		const { checking, time, rows } = this.live;
+
+		return { checking, time: time && timeIn(time, store.zone), rows, canSignIn: rows.some((row) => row.label === "Build" && row.state === "unknown") };
 	}
 
 	/** Based on what is saved, so it doesn't have to be worked out while someone types. */

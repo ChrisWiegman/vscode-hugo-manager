@@ -69,7 +69,7 @@ describe("builds", () => {
 	});
 
 	it("knows when a page is due but can't be online yet", () => {
-		const builds = [{ schedules: [{ cron: "0 14 * * *", zone: "UTC" }] }];
+		const builds = [{ file: "deploy.yml", schedules: [{ cron: "0 14 * * *", zone: "UTC" }] }];
 		const waits = (publish: string, sent: string, now: string, from = builds) => waitsForBuild(from, new Date(publish), new Date(sent), new Date(now));
 
 		assert.deepStrictEqual(waits("2027-01-04T13:00:00Z", "2027-01-01T00:00:00Z", "2027-01-04T13:30:00Z"), { until: new Date("2027-01-04T14:00:00Z") });

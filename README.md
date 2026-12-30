@@ -47,6 +47,7 @@ On Windows and Linux, use `Shift+Alt` in place of `Cmd+Alt`, and `Shift+Alt+M` f
 - **Links follow a post that moves.** Pages that link to it are updated and sent along. If one of them holds other work you haven't sent, the extension stops and tells you.
 - **Scheduling suggests your next free day** if you post on regular days, and you can pick any date and time. A scheduled page appears when your site is next built after its date, so the site needs a scheduled build.
 - **Pages can get today's date when you update them,** which suits a page that says when it last changed. **Update** alone leaves the date as it is.
+- **Check the Live Page** in the Details panel looks at your public site when you ask. It says whether the page has the text you sent, and separately how the build on GitHub went. An old page doesn't count, and what it can't find out is shown as unknown.
 - **Without a Git remote,** publishing changes the file and leaves the rest to you.
 
 ## Planning

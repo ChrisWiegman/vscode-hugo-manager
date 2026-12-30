@@ -620,6 +620,7 @@ function render(): void {
 		bottom,
 		!card && state.checks.length > 0 && h("ul", { class: "checks", "aria-label": "Worth a look" }, ...state.checks.map(checkItem)),
 		!card && state.stats && h("p", { class: "hint stats" }, state.stats),
+		!card && state.live && liveBox(state.live),
 		!card && state.actions.length > 0 && h("div", { class: "buttons" }, ...state.actions.map((item) => button(item, () => {
 			for (const field of fields.values()) field.flush();
 
@@ -638,6 +639,22 @@ function render(): void {
 	}
 
 	if (focusNext) focusField(focusNext);
+}
+
+function liveBox({ checking, time, rows, canSignIn }: NonNullable<DetailsState["live"]>): HTMLElement {
+	return h(
+		"div",
+		{ class: "live", role: "status" },
+		...rows.map((row, index) => h(
+			"p",
+			{},
+			h("span", { class: `state ${row.state}`, "aria-hidden": "true" }),
+			`${row.label}: `,
+			row.url ? h("button", { class: "link", "data-key": `live-${index}`, click: () => vscode.postMessage({ type: "openLive", index }) }, row.text) : row.text,
+		)),
+		h("p", {}, h("button", { class: "link", "data-key": "check-live", disabled: checking, click: () => vscode.postMessage({ type: "live", signIn: false }) }, checking ? "Checking…" : time ? "Check Again" : "Check the Live Page"), time && h("span", { class: "hint" }, ` Checked at ${time}`)),
+		canSignIn && h("p", {}, h("button", { class: "link", "data-key": "sign-in", click: () => vscode.postMessage({ type: "live", signIn: true }) }, "Sign In to GitHub"), h("span", { class: "hint" }, " to see the builds of a private repository")),
+	);
 }
 
 /** The list stays open while its content changes. */
