@@ -63,7 +63,6 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `types.ts`: detects content types, fields, file names and drafts.
 - `publish.ts`: dates, free days, paths and checks. `transaction.ts` changes and moves the file.
 - `live.ts`: compares the public page with what was sent and reads the build on GitHub. Only when someone asks.
-- `outsideLinks.ts`: runs Lychee for links to other sites. Options given to it replace those in `lychee.toml`, so don't add any that a site may set.
 - `send.ts`: commits 1 page and pushes it.
 - `search.ts` and `images.ts`: find pages and images.
 - `imageFiles.ts`: names, places and duplicates of new images. `importImage.ts` picks, pastes and drops them, and `changeImage.ts` renames and replaces those the site has.
@@ -77,7 +76,6 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `siteStore.ts`: keeps the pages of each site up to date.
 - `contentTree.ts`, `findPage.ts`, `newPage.ts`, `detailsView.ts`, `planView.ts`, `publisher.ts`, `preview.ts` and `imageBrowser.ts`: 1 for each part people see.
 - `api.ts`: the pages other extensions such as Hugo Linker can read. Only add to a version. Anything else needs a new one.
-- `linkCheck.ts`: lists broken links to other sites in the Problems view.
 - `addresses.ts`: notices when an edit would change a live URL.
 - `fold.ts`: folds front matter.
 
