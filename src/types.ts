@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { Data, getField, toList } from "./frontMatter";
+import { Data, getField } from "./frontMatter";
 import { FieldKind } from "./messages";
 import { isBundleFile, SiteConfig, SitePage } from "./site";
 
@@ -379,6 +379,11 @@ export interface EmptyField {
 	required: boolean;
 }
 
+/** Whether there is nothing in a value, or in anything it holds. */
+function isBlank(value: unknown): boolean {
+	return value !== null && typeof value === "object" ? Object.values(value).every(isBlank) : String(value ?? "").trim() === "";
+}
+
 /**
  * Fields worth filling in: the required ones, then the recommended ones, those most pages have and those
  * this page has but leaves empty. The title is checked by itself.
@@ -388,7 +393,7 @@ export function emptyFields(type: ContentType, data: Data, rules = NO_RULES): Em
 	const add = (path: string[], required: boolean): void => {
 		const id = path.join(".").toLowerCase();
 
-		if (id !== "title" && !found.has(id) && toList(getField(data, path)).every((value) => value.trim() === "")) found.set(id, { path, label: fieldLabel(path), required });
+		if (id !== "title" && !found.has(id) && isBlank(getField(data, path))) found.set(id, { path, label: fieldLabel(path), required });
 	};
 	// Values such as a list of objects can't be judged
 	const isPlain = (value: unknown): boolean => value === null || value === "" || (Array.isArray(value) && value.every((item) => item === null || item === ""));

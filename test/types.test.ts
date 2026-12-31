@@ -166,4 +166,9 @@ describe("emptyFields", () => {
 		assert.deepStrictEqual(names({ title: "A" }, ["categories", "tags"], ["description", "tags"]), ["Categories!", "Tags!", "Description"]);
 		assert.deepStrictEqual(names({ title: "A", Tags: ["A"] }, ["tags"], ["cover.image"]), ["Cover image"]);
 	});
+
+	it("looks inside a group for something filled in", () => {
+		assert.deepStrictEqual(names({ title: "A", tags: ["A"], cover: { image: "/a.jpg", alt: "" } }, ["cover"]), []);
+		assert.deepStrictEqual(names({ title: "A", tags: ["A"], cover: { image: "", alt: null } }, ["cover"]), ["Cover!"]);
+	});
 });
