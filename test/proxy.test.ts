@@ -41,6 +41,7 @@ describe("startProxy", () => {
 	it("leaves other files and errors as they are", async () => {
 		assert.strictEqual(await (await fetch(`http://127.0.0.1:${proxy.port}/a.css`)).text(), "a{}");
 		assert.strictEqual((await fetch(`http://127.0.0.1:${proxy.port}/missing`)).status, 404);
+		assert.strictEqual(await (await fetch(`http://127.0.0.1:${proxy.port}/`, { method: "HEAD" })).text(), "");
 	});
 
 	it("passes live reload on", async () => {

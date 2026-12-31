@@ -41,7 +41,7 @@ export async function startProxy(target: () => number, script: string): Promise<
 			delete passed["cross-origin-embedder-policy"];
 			delete passed["cross-origin-resource-policy"];
 
-			if (!passed["content-type"]?.startsWith("text/html")) {
+			if (request.method === "HEAD" || !passed["content-type"]?.startsWith("text/html")) {
 				response.writeHead(answer.statusCode ?? 502, passed);
 				answer.pipe(response);
 
@@ -58,6 +58,9 @@ export async function startProxy(target: () => number, script: string): Promise<
 			if (!response.headersSent) response.writeHead(502, { "content-type": "text/plain" });
 
 			response.end("Hugo isn't ready yet.");
+		});
+		response.on("close", () => {
+			if (!response.writableEnded) upstream.destroy();
 		});
 		request.pipe(upstream);
 	});

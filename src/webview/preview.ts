@@ -76,7 +76,7 @@ function toFrame(data: ToFrame): void {
 
 /** Shows the page at the chosen width, made smaller when the panel is narrower. */
 function resize(): void {
-	if (!frame) return;
+	if (!frame || !stage.clientWidth) return;
 
 	const width = SIZES[choices.size];
 	const scale = width ? Math.min(1, stage.clientWidth / width) : 1;

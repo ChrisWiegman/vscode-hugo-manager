@@ -396,6 +396,8 @@ export class Preview implements vscode.Disposable {
 
 		await store.ready();
 
+		if (!this.panel || this.file !== file) return;
+
 		if (this.server && this.server.store !== store) this.stop();
 
 		if (!store.config) {
@@ -407,12 +409,11 @@ export class Preview implements vscode.Disposable {
 		if (!this.server) this.post({ message: "Hugo is building your site. The first time can take a minute." });
 
 		try {
-			const overlay = this.server?.overlay ?? (this.starting ? undefined : new Overlay(store.root, store.config));
+			if (!this.server && !this.starting) {
+				const overlay = new Overlay(store.root, store.config);
 
-			if (overlay && !this.server) {
-				// The first build should already include what isn't saved
-				await this.write(store, overlay, file);
-				this.starting = this.startServer(store, overlay);
+				// Assign before any await so concurrent updates don't spawn a second server
+				this.starting = this.startServer(store, overlay, file);
 			}
 
 			const server = this.server ?? await this.starting;
@@ -426,7 +427,7 @@ export class Preview implements vscode.Disposable {
 		}
 	}
 
-	private async startServer(store: SiteStore, overlay: Overlay): Promise<PreviewServer | undefined> {
+	private async startServer(store: SiteStore, overlay: Overlay, file: string): Promise<PreviewServer | undefined> {
 		const server = new PreviewServer(store, overlay, vscode.Uri.joinPath(this.extensionUri, "dist", "webview", "frame.js").fsPath, (problem) => {
 			if (this.shown) this.post({ url: this.message.url, error: problem });
 		}, this.log);
@@ -434,6 +435,8 @@ export class Preview implements vscode.Disposable {
 		this.server = undefined;
 
 		try {
+			// The first build should already include what isn't saved
+			await this.write(store, overlay, file);
 			await server.start();
 		} catch (err) {
 			server.dispose();
