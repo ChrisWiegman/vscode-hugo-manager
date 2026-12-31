@@ -890,6 +890,8 @@ class TomlScanner {
 	}
 }
 
+const TOML_DATE = /^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})?)?$/;
+
 function tomlText(value: string, like: string): string {
 	if (like.startsWith("\"\"\"") && value.includes("\n")) {
 		return `"""\n${value.replaceAll("\\", "\\\\").replaceAll("\"\"\"", "\"\"\\\"").replace(/"$/, "\\\"")}"""`;
@@ -902,7 +904,8 @@ function tomlText(value: string, like: string): string {
 function tomlValue(value: FieldValue, like = ""): string {
 	if (Array.isArray(value)) return `[${value.map((item) => tomlText(item, "")).join(", ")}]`;
 
-	if (value instanceof DateText) return /^["']/.test(like) ? tomlText(value.text, like) : value.text;
+	// A date copied from a YAML page can be in a form that TOML only takes as text
+	if (value instanceof DateText) return /^["']/.test(like) || !TOML_DATE.test(value.text) ? tomlText(value.text, like) : value.text;
 
 	return typeof value === "string" ? tomlText(value, like) : String(value);
 }
