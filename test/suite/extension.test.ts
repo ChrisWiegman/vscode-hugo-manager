@@ -8,6 +8,7 @@ import { renameEdit } from "../../src/changeImage";
 import { addDays, dateIn, dayIn, localZone, weekday } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
 import { listImages } from "../../src/images";
+import type { FromDetails } from "../../src/messages";
 import { pencilledDay } from "../../src/planner";
 import { SiteStore } from "../../src/siteStore";
 
@@ -742,5 +743,21 @@ process.exitCode = 2;
 		assert.strictEqual(labels()[0], "Pinned");
 		await run("unpin", { page });
 		assert.ok(!labels().includes("Pinned"));
+	});
+
+	const panel = (): { receive(message: FromDetails): Promise<void> } => api.details as unknown as { receive(message: FromDetails): Promise<void> };
+
+	test("goes on taking edits after one for a page that is gone", async () => {
+		write("content/drafts/edits.md", "---\ntitle: Before\ndraft: true\n---\n\nText\n");
+		await api.sites.current!.refresh();
+
+		const { document } = await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "content/drafts/edits.md")));
+
+		// What was typed last can arrive after the page moved
+		await panel().receive({ type: "edit", file: path.join(root, "content/drafts/gone.md"), id: "title", value: "Lost", edit: 1 }).catch(() => undefined);
+		await panel().receive({ type: "edit", file: document.uri.fsPath, id: "title", value: "After", edit: 2 });
+		assert.match(document.getText(), /^title: After$/m);
+		await vscode.commands.executeCommand("workbench.action.files.revert");
+		fs.rmSync(document.uri.fsPath);
 	});
 });

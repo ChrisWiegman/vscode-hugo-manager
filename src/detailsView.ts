@@ -236,8 +236,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		switch (message.type) {
 			case "edit":
 				// Edits meant for the page that was open before still go to that page
-				this.edits = this.edits.then(() => this.edit(message.file, message.id, message.value));
-				await this.edits;
+				await this.queue(() => this.edit(message.file, message.id, message.value));
 				this.lastEdit = Math.max(this.lastEdit, message.edit);
 				this.refresh();
 				break;
@@ -309,6 +308,15 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		}
 	}
 
+	/** Runs edits one after the other. One that fails must not stop those after it. */
+	private queue(edit: () => Promise<void>): Promise<void> {
+		const done = this.edits.then(edit);
+
+		this.edits = done.catch(() => undefined);
+
+		return done;
+	}
+
 	private async act(store: SiteStore, file: string, id: string): Promise<void> {
 		if (id === "keepAddress" || id === "newAddress") {
 			const document = await vscode.workspace.openTextDocument(file);
@@ -332,9 +340,9 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		if (!store) return;
 
-		const document = await vscode.workspace.openTextDocument(uri);
-
 		try {
+			const document = await vscode.workspace.openTextDocument(uri);
+
 			await this.fold.keep(uri, () => applyText(document, this.withValue(store, document, id, value)));
 		} catch (err) {
 			void vscode.window.showWarningMessage(errorText(err));
