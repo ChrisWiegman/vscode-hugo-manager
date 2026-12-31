@@ -42,12 +42,18 @@ export function publishedPath(source: string, type: ContentType, types: ContentT
 
 	if (!usesDate(type.pattern.template) || !source.startsWith(`${type.folder}/`)) return source;
 
+	return `${type.folder}/${fillTemplate(type.pattern.template, day, ownName(source, type, oldDay))}${suffix}`;
+}
+
+/** The name of a page without the date in its path, which can be older than the one in its front matter. */
+export function ownName(source: string, type: ContentType, oldDay?: string): string {
 	const relative = source.slice(type.folder.length + 1);
 
-	// Without its old date, a path only has its date recognized when it matches the usual form
-	const name = nameInPath(relative, oldDay ?? dayInPath(relative, type.pattern.template));
+	const inPath = nameInPath(relative, dayInPath(relative, type.pattern.template));
+	const inMatter = nameInPath(relative, oldDay);
 
-	return `${type.folder}/${fillTemplate(type.pattern.template, day, name)}${suffix}`;
+	// A date that was changed can still share its year with the path, so the one that explains more of it counts
+	return inPath.length < inMatter.length ? inPath : inMatter;
 }
 
 /** The ".de" of a translation such as post.de.md, which would be lost with a new name. */

@@ -80,6 +80,8 @@ describe("paths", () => {
 		assert.strictEqual(to("content/drafts/x/index.de.md"), "content/posts/2027/01-04-my-title/index.de.md");
 		assert.strictEqual(to("content/posts/2026/08-14-kept-name.md", posts, "2026-08-14"), "content/posts/2027/01-04-kept-name.md");
 		assert.strictEqual(to("content/posts/2026/08-14-kept-name.md"), "content/posts/2027/01-04-kept-name.md");
+		// The date was changed in the file, which leaves the old one in its name
+		assert.strictEqual(to("content/posts/2026/08-14-kept-name.md", posts, "2026-12-30"), "content/posts/2027/01-04-kept-name.md");
 		assert.strictEqual(to("content/notes/b.md", notes), "content/notes/b.md");
 		assert.strictEqual(newPath(posts, "new", "2027-01-04"), "content/posts/2027/01-04-new.md");
 		fs.rmSync(root, { recursive: true });

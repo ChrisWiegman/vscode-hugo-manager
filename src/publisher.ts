@@ -11,13 +11,13 @@ import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
 import { replaceLinks } from "./links";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
+import { Check, checkPage, defaultTime, draftText, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, checkBranch, committedText, Remote, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
-import { ContentType, draftFolderOf, nameInPath } from "./types";
+import { ContentType, draftFolderOf } from "./types";
 import { applyText, errorText } from "./ui";
 
 interface Plan {
@@ -786,9 +786,7 @@ function movedPath(source: string): string {
 function draftPath(source: string, type: ContentType, oldDay?: string): string {
 	if (type.draftMode.kind === "inPlace" || source.startsWith(`${type.draftMode.folder}/`) || !source.startsWith(`${type.folder}/`)) return source;
 
-	const name = nameInPath(source.slice(type.folder.length + 1), oldDay);
-
-	return `${type.draftMode.folder}/${name}${isBundleFile(source) ? `/${path.posix.basename(source)}` : path.posix.extname(source)}`;
+	return `${type.draftMode.folder}/${ownName(source, type, oldDay)}${isBundleFile(source) ? `/${path.posix.basename(source)}` : path.posix.extname(source)}`;
 }
 
 function messageFor(mode: CardMode, result: Result, type: ContentType | undefined, zone: string): string {
