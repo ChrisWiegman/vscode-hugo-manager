@@ -68,6 +68,17 @@ describe("builds", () => {
 		assert.strictEqual(startsBuild([], "main", ["a"]), undefined);
 	});
 
+	it("knows that a build for tags doesn't start when a page is sent", () => {
+		const startsWith = (push: string): boolean | undefined => {
+			write(root, { ".github/workflows/deploy.yml": `on:\n  push:\n${push}jobs:\n  a:\n    steps:\n      - run: hugo && ./deploy\n` });
+
+			return startsBuild(findBuilds(root), "main", ["content/posts/a.md"]);
+		};
+
+		assert.strictEqual(startsWith("    tags: [\"v*\"]\n"), false);
+		assert.strictEqual(startsWith("    tags: [\"v*\"]\n    branches: [main]\n"), true);
+	});
+
 	it("knows when a page is due but can't be online yet", () => {
 		const builds = [{ file: "deploy.yml", schedules: [{ cron: "0 14 * * *", zone: "UTC" }] }];
 		const waits = (publish: string, sent: string, now: string, from = builds) => waitsForBuild(from, new Date(publish), new Date(sent), new Date(now));

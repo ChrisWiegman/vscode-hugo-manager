@@ -136,11 +136,14 @@ export function findBuilds(root: string): Build[] {
 					.filter((item) => typeof item?.cron === "string")
 					.map((item) => ({ cron: item.cron as string, zone: typeof item.timezone === "string" ? item.timezone : "UTC" }));
 				const push = isMap(on.push) ? on.push : {};
+				const names = (...keys: string[]): boolean => keys.some((key) => key in push);
+				// With only tags listed, sending a page to a branch doesn't start it
+				const isForTags = names("tags", "tags-ignore") && !names("branches", "branches-ignore");
 
 				return [{
 					file,
 					schedules,
-					push: "push" in on
+					push: "push" in on && !isForTags
 						? { branches: strings(push.branches), ignoredBranches: strings(push["branches-ignore"]), paths: strings(push.paths), ignoredPaths: strings(push["paths-ignore"]) }
 						: undefined,
 				}];
