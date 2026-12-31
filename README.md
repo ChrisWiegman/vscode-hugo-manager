@@ -1,6 +1,6 @@
 # Kana CMS
 
-A VS Code extension that turns the editor into a CMS for Hugo sites. Find any page, write without front matter in the way, see the real page as you type and publish with a button.
+A VS Code extension that turns the editor into a Content Management System (CMS) for Hugo sites. Find any page, write without front matter in the way, see the real page as you type and publish with a button.
 
 This is an independent project. It isn't affiliated with or endorsed by the [Hugo](https://gohugo.io) project.
 
