@@ -27,6 +27,7 @@ node_modules/**
 .gitignore
 **/*.map
 **/.DS_Store
+*.vsix
 .claude/**
 CLAUDE.md
 plan.md
