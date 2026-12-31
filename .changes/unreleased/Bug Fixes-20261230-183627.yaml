@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: Edits typed in the Details panel are kept when switching to another file, live checks no longer overwrite another page and read-only JSON fields stay locked under More fields
+time: 2026-12-30T18:36:27.715355-06:00

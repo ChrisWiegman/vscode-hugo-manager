@@ -231,15 +231,20 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			return;
 		}
 
+		if (message.type === "edit") {
+			// Edits meant for the page that was open before still go to that page, even after leaving content
+			await this.queue(() => this.edit(message.file, message.id, message.value));
+
+			if (message.file === this.file) this.lastEdit = Math.max(this.lastEdit, message.edit);
+
+			this.refresh();
+
+			return;
+		}
+
 		if (!file || !store) return;
 
 		switch (message.type) {
-			case "edit":
-				// Edits meant for the page that was open before still go to that page
-				await this.queue(() => this.edit(message.file, message.id, message.value));
-				this.lastEdit = Math.max(this.lastEdit, message.edit);
-				this.refresh();
-				break;
 			case "action":
 				await this.edits;
 				await this.act(store, file, message.id);
@@ -444,7 +449,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			const document = await vscode.workspace.openTextDocument(file);
 			const data = readFrontMatter(document.getText())?.data ?? {};
 			const field = fieldsFor(store, store.typeFor(file), data).find((item) => item.path.join(".") === id);
-			const written = field && likeOthers(store, field, imagePath);
+			const written = field && likeOthers(store, file, field, imagePath);
 
 			if (field && written) await this.edit(file, id, field.multiple ? [...toList(getField(data, field.path)), written] : written);
 		};
@@ -567,9 +572,10 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 					: undefined,
 			});
 
-			this.live = { file, checking: false, time: new Date(), rows };
+			if (this.file === file) this.live = { file, checking: false, time: new Date(), rows };
 		} catch (err) {
-			this.live = undefined;
+			if (this.file === file) this.live = undefined;
+
 			throw err;
 		} finally {
 			this.refresh();
@@ -672,8 +678,10 @@ function fieldsFor(store: SiteStore, type: ContentType | undefined, data: Data):
 }
 
 /** Image paths start with a slash on some sites and not on others. */
-function likeOthers(store: SiteStore, field: Field, imagePath: string): string {
-	const others = (store.mainType?.pages ?? []).slice(0, 20)
+function likeOthers(store: SiteStore, file: string, field: Field, imagePath: string): string {
+	const type = store.typeFor(file);
+	const pages = type && type.pages.length > 0 ? type.pages : store.mainType?.pages ?? [];
+	const others = pages.slice(0, 20)
 		.flatMap((page) => toList(getField(page.data, field.path)))
 		.filter((value) => !/^[a-z]+:/i.test(value));
 	const withSlash = others.filter((value) => value.startsWith("/")).length;

@@ -632,6 +632,7 @@ function render(): void {
 
 	app.toggleAttribute("inert", false);
 	main.toggleAttribute("inert", Boolean(state.readOnly));
+	more.querySelector(".fields")?.toggleAttribute("inert", Boolean(state.readOnly));
 	fill(
 		bottom,
 		!card && state.checks.length > 0 && h("ul", { class: "checks", "aria-label": "Worth a look" }, ...state.checks.map(checkItem)),

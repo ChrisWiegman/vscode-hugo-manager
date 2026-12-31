@@ -894,4 +894,22 @@ process.exitCode = 2;
 		fs.rmSync(draft);
 		await api.sites.current!.refresh();
 	});
+
+	test("applies an edit flushed after leaving content for another file", async () => {
+		const page = path.join(root, "content/drafts/flushed.md");
+
+		write("content/drafts/flushed.md", "---\ntitle: Before\ndraft: true\n---\n\nText\n");
+		await api.sites.current!.refresh();
+
+		const { document } = await vscode.window.showTextDocument(vscode.Uri.file(page));
+
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "README.md")));
+		await until(() => api.details.current === undefined, "left content");
+		await panel().receive({ type: "edit", file: page, id: "title", value: "Kept", edit: 1 });
+		assert.match(document.getText(), /^title: Kept$/m);
+		await vscode.window.showTextDocument(document);
+		await vscode.commands.executeCommand("workbench.action.files.revert");
+		fs.rmSync(page);
+		await api.sites.current!.refresh();
+	});
 });
