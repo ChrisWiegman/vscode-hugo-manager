@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { isDouble, isOpen, makePlan, PlanInput } from "../src/planner";
+import { isDouble, isOpen, makePlan, pencilledDay, PlanInput } from "../src/planner";
 import { makePage, post } from "./helpers";
 
 describe("the publishing week in the plan", () => {
@@ -46,6 +46,17 @@ describe("the publishing week in the plan", () => {
 		assert.deepStrictEqual(weeks[1].slots[1].scheduled, []);
 		assert.deepStrictEqual(unplanned.map((page) => page.title).sort(), ["Loose", "Old"]);
 		assert.deepStrictEqual([ahead, nextOpen], [2, "2027-01-08"]);
+	});
+
+	it("doesn't take the moment a draft was made for a plan", () => {
+		const day = (date: string, extra = {}) => pencilledDay({ ...draft("New", date), ...extra }, zone, now, "08:00");
+
+		assert.strictEqual(day("2026-12-30T09:59:12-06:00"), undefined);
+		assert.strictEqual(day("2026-12-30", { date: "2026-12-30T00:00:00Z" }), undefined);
+		// Later today, or at the usual time even when that has passed
+		assert.strictEqual(day("2026-12-30T17:00:00-06:00"), "2026-12-30");
+		assert.strictEqual(day(at("2026-12-30")), "2026-12-30");
+		assert.strictEqual(day("2026-12-31T00:10:12-06:00"), "2026-12-31");
 	});
 
 	it("skips days and notices 2 posts on 1", () => {

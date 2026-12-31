@@ -9,7 +9,6 @@ import { addDays, dateIn, dayIn, localZone, weekday } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
 import { listImages } from "../../src/images";
 import type { FromDetails } from "../../src/messages";
-import { pencilledDay } from "../../src/planner";
 import { SiteStore } from "../../src/siteStore";
 
 const EXTENSION_ID = "chriswiegman.vscode-hugo-manager";
@@ -439,7 +438,7 @@ suite("Extension", () => {
 		try {
 			const page = (await restarted.ready()).pageFor(file)!;
 
-			assert.strictEqual(pencilledDay(page, restarted.zone, dayIn(new Date(), restarted.zone)), third);
+			assert.strictEqual(restarted.pencilOf(page), third);
 			assert.strictEqual(page.status, "draft");
 		} finally {
 			restarted.dispose();

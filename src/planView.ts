@@ -2,8 +2,8 @@ import * as vscode from "vscode";
 import { addDays, dateIn, Day, dayIn, namedDay, shortDay } from "./dates";
 import { DateText, EditError, readFrontMatter, setField } from "./frontMatter";
 import { newPost } from "./newPage";
-import { isDouble, isOpen, makePlan, pencilledDay, Plan, Slot } from "./planner";
-import { checkPage, dateLike, defaultTime } from "./publish";
+import { isDouble, isOpen, makePlan, Plan, Slot } from "./planner";
+import { checkPage, dateLike } from "./publish";
 import { displayTitle, postDay, SitePage } from "./site";
 import { SiteManager, SiteStore } from "./siteStore";
 import { applyText, statusIcon } from "./ui";
@@ -52,6 +52,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 			skipped: this.skipped(store),
 			now: new Date(),
 			zone: store.zone,
+			time: store.usualTime(type),
 		});
 	}
 
@@ -244,7 +245,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 		const file = fileOf(target);
 		const page = file && store?.pageFor(file);
 
-		if (store && page && pencilledDay(page, store.zone, dayIn(new Date(), store.zone))) await this.pencil(store, page.file, undefined);
+		if (store && page && store.pencilOf(page)) await this.pencil(store, page.file, undefined);
 	}
 
 	private async pencil(store: SiteStore, file: string, day: Day | undefined): Promise<void> {
@@ -254,8 +255,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 
 		if (!type || !store.config || matter?.error) throw new EditError("The front matter needs fixing first.");
 
-		const time = defaultTime(store.setting("schedule.defaultTime"), store.rhythmOf(type));
-		const value = day && new DateText(dateLike(type, dateIn(day, time, store.zone), store.config, store.zone));
+		const value = day && new DateText(dateLike(type, dateIn(day, store.usualTime(type), store.zone), store.config, store.zone));
 		const wasDirty = document.isDirty;
 
 		await applyText(document, setField(document.getText(), [type.dateField], value));

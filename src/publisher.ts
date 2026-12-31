@@ -11,7 +11,7 @@ import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
 import { replaceLinks } from "./links";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, defaultTime, draftText, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
+import { Check, checkPage, draftText, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, checkBranch, committedText, Remote, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
@@ -157,14 +157,14 @@ export class Publisher implements vscode.Disposable {
 		if (mode === "schedule") {
 			const type = store.typeFor(file);
 			// A draft can be pencilled in for a day
-			const date = page?.status === "scheduled" ? page.publishDate : page?.status === "draft" ? page.date : undefined;
+			const date = page?.status === "scheduled" ? page.publishDate : page && store.pencilOf(page) ? page.date : undefined;
 			const own = page && date && postDay(page, date, zone) >= today ? date : undefined;
 			const rhythm = store.rhythmOf(type);
 			const free = rhythm && nextFreeDay(rhythm, new Set(plannedDays(type?.pages ?? [], zone).keys()), today);
 
 			plan.suggested = !day && !own && free !== undefined;
 			plan.day = day ?? (page && own ? postDay(page, own, zone) : free ?? addDays(today, 1));
-			plan.time = page && own && !isDayOnly(page, own) ? timeIn(new Date(own), zone) : defaultTime(store.setting("schedule.defaultTime"), rhythm);
+			plan.time = page && own && !isDayOnly(page, own) ? timeIn(new Date(own), zone) : store.usualTime(type);
 		}
 
 		this.plan = plan;

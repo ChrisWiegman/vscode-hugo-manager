@@ -1,6 +1,6 @@
-import { addDays, Day, dayIn, weekday } from "./dates";
+import { addDays, Day, dayIn, timeIn, weekday } from "./dates";
 import { Rhythm } from "./publish";
-import { postDay, SitePage } from "./site";
+import { isDayOnly, postDay, SitePage } from "./site";
 
 /** A day in the plan. A page that is only pencilled in is still a draft. */
 export interface Slot {
@@ -37,16 +37,26 @@ export interface PlanInput {
 	skipped: Set<Day>;
 	now: Date;
 	zone: string;
+	/** The usual time of a post. */
+	time?: string;
 	weeks?: number;
 }
 
-/** The day a draft is pencilled in for, or undefined when it has none or the day has passed. */
-export function pencilledDay(page: SitePage, zone: string, today: Day): Day | undefined {
+/**
+ * The day a draft is pencilled in for, or undefined when it has none or the day has passed. Archetypes often
+ * give a new draft the moment it was made. So today only counts at a time still to come or the usual one.
+ */
+export function pencilledDay(page: SitePage, zone: string, now: Date, time?: string): Day | undefined {
 	if (!page.draft || !page.date) return undefined;
 
+	const today = dayIn(now, zone);
 	const day = postDay(page, page.date, zone);
 
-	return day >= today && Date.parse(page.date) > 0 ? day : undefined;
+	if (day !== today) return day > today ? day : undefined;
+
+	const date = new Date(page.date);
+
+	return !isDayOnly(page, page.date) && (date > now || timeIn(date, zone) === time) ? day : undefined;
 }
 
 export function isOpen(slot: Slot, today: Day): boolean {
@@ -59,7 +69,7 @@ export function isDouble(slot: Slot): boolean {
 }
 
 /** Arranges this week and the ones after it. Only usual days and days with something on them are listed. */
-export function makePlan({ pages, drafts, rhythm, skipped, now, zone, weeks: count = 4 }: PlanInput): Plan {
+export function makePlan({ pages, drafts, rhythm, skipped, now, zone, time, weeks: count = 4 }: PlanInput): Plan {
 	const today = dayIn(now, zone);
 	const monday = addDays(today, -((weekday(today) + 6) % 7));
 	const slots = new Map<Day, Slot>();
@@ -79,7 +89,7 @@ export function makePlan({ pages, drafts, rhythm, skipped, now, zone, weeks: cou
 	}
 
 	for (const page of drafts) {
-		const day = pencilledDay(page, zone, today);
+		const day = pencilledDay(page, zone, now, time);
 
 		if (day) {
 			slotOn(day).pencilled.push(page);

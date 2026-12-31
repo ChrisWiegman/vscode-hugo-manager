@@ -8,7 +8,6 @@ import { bundleDir, listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageRow, PageState, ToDetails } from "./messages";
 import { checkLive } from "./live";
-import { pencilledDay } from "./planner";
 import { checkPage } from "./publish";
 import { checkState, Publisher, saveLabel } from "./publisher";
 import { relatedPages } from "./related";
@@ -727,7 +726,7 @@ function waitText(store: SiteStore, page: SitePage | undefined): string | undefi
 }
 
 function pencilText(store: SiteStore, page: SitePage | undefined): string | undefined {
-	const day = page && pencilledDay(page, store.zone, dayIn(new Date(), store.zone));
+	const day = page && store.pencilOf(page);
 
 	return day && `Draft, pencilled in for ${namedDay(day)}`;
 }

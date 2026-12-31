@@ -2,8 +2,9 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { Build, findBuilds, Wait, waitsForBuild } from "./builds";
 import { Conventions, CONVENTIONS_FILE, pickZone, readConventions } from "./conventions";
-import { localZone } from "./dates";
-import { findRhythm, Rhythm, withDays } from "./publish";
+import { Day, localZone } from "./dates";
+import { pencilledDay } from "./planner";
+import { defaultTime, findRhythm, Rhythm, withDays } from "./publish";
 import { toList } from "./frontMatter";
 import { LinkIndex } from "./links";
 import { SearchIndex } from "./search";
@@ -82,6 +83,16 @@ export class SiteStore implements vscode.Disposable {
 	/** The days and time to suggest for a type of content. */
 	rhythmOf(type: ContentType | undefined): Rhythm | undefined {
 		return type && withDays(type.isMain ? this.setting("schedule.days") : undefined, findRhythm(type.pages, this.zone));
+	}
+
+	/** The time to start with when scheduling a type of content. */
+	usualTime(type: ContentType | undefined): string {
+		return defaultTime(this.setting("schedule.defaultTime"), this.rhythmOf(type));
+	}
+
+	/** The day a draft is pencilled in for. */
+	pencilOf(page: SitePage): Day | undefined {
+		return pencilledDay(page, this.zone, new Date(), this.usualTime(this.typeFor(page.file)));
 	}
 
 	/** Where the latest version of a page is, or undefined for a site that isn't sent anywhere. */

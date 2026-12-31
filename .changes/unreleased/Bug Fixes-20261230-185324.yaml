@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: A new draft no longer counts as pencilled in for today because its archetype adds the date
+time: 2026-12-30T18:53:24.461478-06:00
