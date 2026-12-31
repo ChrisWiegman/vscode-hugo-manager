@@ -745,6 +745,28 @@ process.exitCode = 2;
 		assert.ok(!labels().includes("Pinned"));
 	});
 
+	test("keeps a draft pinned when it's published", async () => {
+		write("content/drafts/pinned.md", "---\ntitle: Pinned Draft\ntags:\n  - A\ndraft: true\n---\n\nText\n");
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, "content/drafts/pinned.md")));
+		await run("pin");
+		await run("publish");
+		await api.publisher.confirm("local");
+		await until(() => relative().startsWith("content/posts/"), "published here");
+
+		const pins = (): unknown[] => {
+			const group = api.tree.getChildren().find((node) => api.tree.getTreeItem(node).label === "Pinned");
+
+			return group ? api.tree.getChildren(group).map((node) => api.tree.getTreeItem(node).label) : [];
+		};
+
+		await until(() => pins().includes("Pinned Draft"), "still pinned");
+		await run("unpin");
+		assert.deepStrictEqual(pins(), []);
+		fs.rmSync(active().document.uri.fsPath);
+		await api.sites.current!.refresh();
+	});
+
 	const panel = (): { receive(message: FromDetails): Promise<void> } => api.details as unknown as { receive(message: FromDetails): Promise<void> };
 
 	test("goes on taking edits after one for a page that is gone", async () => {

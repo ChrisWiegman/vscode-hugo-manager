@@ -5,7 +5,7 @@ import { sameUrl } from "./search";
 import { displayTitle, isBundleFile, postDay, SitePage } from "./site";
 import { activeFile, SiteManager, SiteStore } from "./siteStore";
 import { ContentType, newestFirst } from "./types";
-import { backupText, statusIcon, statusLabel } from "./ui";
+import { backupText, movedTo, statusIcon, statusLabel } from "./ui";
 
 interface Group {
 	kind: "group";
@@ -49,6 +49,7 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 			vscode.window.tabGroups.onDidChangeTabs(() => void this.highlight()),
 			vscode.window.onDidChangeActiveTextEditor(() => void this.highlight()),
 			this.view.onDidChangeVisibility(() => void this.highlight()),
+			vscode.workspace.onDidRenameFiles((event) => void this.movePins(event)),
 		);
 	}
 
@@ -139,6 +140,18 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 
 	private pinned(store: SiteStore): string[] {
 		return this.state.get<string[]>(`pinned:${store.root}`) ?? [];
+	}
+
+	/** A page keeps its pin when publishing gives it another place. */
+	private async movePins(event: vscode.FileRenameEvent): Promise<void> {
+		const store = this.sites.current;
+
+		if (!store) return;
+
+		const pinned = this.pinned(store);
+		const moved = pinned.map((source) => store.sourceOf(movedTo(path.join(store.root, source), event)));
+
+		if (moved.some((source, i) => source !== pinned[i])) await this.state.update(`pinned:${store.root}`, moved);
 	}
 
 	/** Keeps a page at the top of the list, or stops doing that. */
