@@ -245,4 +245,11 @@ describe("smallestChange", () => {
 			assert.ok(!(before[change.end - 1] === "\r" && before[change.end] === "\n"));
 		}
 	});
+
+	it("never splits an emoji", () => {
+		// The first 2 share their first half, and the last 2 their second
+		assert.deepStrictEqual(smallestChange("a 😀 b", "a 😁 b"), { start: 2, end: 4, text: "😁" });
+		assert.deepStrictEqual(smallestChange("a \u{1F600} b", "a \u{1FA00} b"), { start: 2, end: 4, text: "\u{1FA00}" });
+		assert.deepStrictEqual(smallestChange("😀", "😀😀"), { start: 2, end: 2, text: "😀" });
+	});
 });

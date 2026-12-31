@@ -912,4 +912,23 @@ process.exitCode = 2;
 		fs.rmSync(page);
 		await api.sites.current!.refresh();
 	});
+
+	test("writes only complete values from the Details panel", async () => {
+		const page = path.join(root, "content/drafts/values.md");
+
+		write("content/drafts/values.md", "---\ntitle: \"😀 Smile\"\ndraft: true\nweight: 3\nupdated: 2026-01-05T08:00:00\n---\n\nText\n");
+		await api.sites.current!.refresh();
+
+		const { document } = await vscode.window.showTextDocument(vscode.Uri.file(page));
+
+		await until(() => api.details.current === page, "Details follows");
+
+		// Both emoji start with the same half
+		await panel().receive({ type: "edit", file: page, id: "title", value: "😁 Smile", edit: 1 });
+		assert.match(document.getText(), /^title: "😁 Smile"$/m);
+
+		await vscode.commands.executeCommand("workbench.action.files.revert");
+		fs.rmSync(page);
+		await api.sites.current!.refresh();
+	});
 });

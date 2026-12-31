@@ -1004,11 +1004,16 @@ export function smallestChange(before: string, after: string): TextChange | unde
 	// Between the 2 halves of a CRLF isn't a valid position
 	if (start > 0 && before[start - 1] === "\r") start--;
 
+	// Neither is between the 2 halves of an emoji, as many start with the same one
+	if (start > 0 && /[\uD800-\uDBFF]/.test(before[start - 1])) start--;
+
 	let tail = 0;
 
 	while (tail < limit - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
 
 	if (tail > 0 && before[before.length - tail] === "\n" && (before[before.length - tail - 1] === "\r" || after[after.length - tail - 1] === "\r")) tail--;
+
+	if (tail > 0 && /[\uDC00-\uDFFF]/.test(before[before.length - tail])) tail--;
 
 	return { start, end: before.length - tail, text: after.slice(start, after.length - tail) };
 }
