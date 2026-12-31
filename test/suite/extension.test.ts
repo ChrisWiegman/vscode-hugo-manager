@@ -811,6 +811,28 @@ process.exitCode = 2;
 		await api.sites.current!.refresh();
 	});
 
+	test("suggests the images in a bundle only on its own page", async () => {
+		const suggested = async (name: string): Promise<string[]> => {
+			await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, name)));
+			await until(() => api.details.current === path.join(root, name), "details");
+
+			return (await api.details.describe()).fields.find((field) => field.kind === "image")?.suggestions ?? [];
+		};
+
+		for (const name of ["one", "two"]) {
+			write(`content/posts/${name}/index.md`, `---\ntitle: ${name}\ncover: ${name}.png\ndraft: true\n---\n\nText\n`);
+			write(`content/posts/${name}/${name}.png`, name);
+		}
+
+		await api.sites.current!.refresh();
+		assert.deepStrictEqual((await suggested("content/posts/one/index.md")).filter((image) => !image.startsWith("/")), ["one.png"]);
+		assert.deepStrictEqual((await suggested("content/posts/two/index.md")).filter((image) => !image.startsWith("/")), ["two.png"]);
+
+		for (const name of ["one", "two"]) fs.rmSync(path.join(root, "content/posts", name), { recursive: true });
+
+		await api.sites.current!.refresh();
+	});
+
 	test("keeps the day of a post without a time", async () => {
 		const page = path.join(root, "content/notes/day.md");
 

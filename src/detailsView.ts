@@ -4,7 +4,7 @@ import { dateIn, dayIn, formatLike, longDay, namedDay, timeIn } from "./dates";
 import { insertLink } from "./findPage";
 import { FrontMatterFold } from "./fold";
 import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
-import { listImages } from "./images";
+import { bundleDir, listImages } from "./images";
 import { importImage } from "./importImage";
 import { Button, CardMode, DetailsState, FieldInput, FieldState, FromDetails, PageRow, PageState, ToDetails } from "./messages";
 import { checkLive } from "./live";
@@ -45,7 +45,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private readonly wordsBefore = new Map<string, number>();
 	/** Counts like the status bar does, when Markdown Word Count is there to ask. */
 	private countWords?: (markdown: string) => number;
-	private imagePaths?: { store: SiteStore; pages: unknown; paths: Promise<string[]> };
+	private imagePaths?: { store: SiteStore; pages: unknown; bundle?: string; paths: Promise<string[]> };
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
@@ -461,8 +461,11 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	}
 
 	private suggestedImages(store: SiteStore, file: string): Promise<string[]> {
-		if (this.imagePaths?.store !== store || this.imagePaths.pages !== store.pages) {
-			this.imagePaths = { store, pages: store.pages, paths: listImages(store.root, store.config!, store.pages, file).then((images) => images.map((image) => image.path)) };
+		// Images in a bundle are only for the page they are with
+		const bundle = bundleDir(file);
+
+		if (this.imagePaths?.store !== store || this.imagePaths.pages !== store.pages || this.imagePaths.bundle !== bundle) {
+			this.imagePaths = { store, pages: store.pages, bundle, paths: listImages(store.root, store.config!, store.pages, file).then((images) => images.map((image) => image.path)) };
 		}
 
 		return this.imagePaths.paths;
