@@ -79,6 +79,17 @@ describe("markdownImage", () => {
 });
 
 describe("resolveImage", () => {
+	it("finds names with a # and paths with something after them", () => {
+		const root = tempDir();
+		const find = (reference: string) => resolveImage(reference, path.join(root, "content/a.md"), root, makeConfig(root));
+
+		write(root, { "static/c#1.png": "x", "static/a.png": "x" });
+		assert.strictEqual(find(imageReferences(markdownImage("/c#1.png", "Alt"), {})[0].path), path.join(root, "static/c#1.png"));
+		assert.strictEqual(find("/a.png?v=2#top"), path.join(root, "static/a.png"));
+		assert.strictEqual(find("/b#1.png"), undefined);
+		fs.rmSync(root, { recursive: true });
+	});
+
 	it("never resolves images outside the site root", () => {
 		const outer = tempDir();
 		const root = path.join(outer, "site");

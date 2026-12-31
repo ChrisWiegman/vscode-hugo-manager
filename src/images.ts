@@ -107,12 +107,16 @@ export function bundleDir(file: string): string | undefined {
 /** Finds the file behind an image path in the places Hugo looks. */
 export function resolveImage(reference: string, pageFile: string, root: string, config: SiteConfig): string | undefined {
 	const clean = reference.replace(/[?#].*$/, "");
-	const site = config.basePath !== "/" && clean.startsWith(config.basePath) ? clean.slice(config.basePath.length) : clean;
 	const bundle = bundleDir(pageFile);
-	const candidates = [
-		...bundle && !clean.startsWith("/") ? [path.join(bundle, clean)] : [],
-		...[...config.assetDirs, ...config.staticDirs].flatMap((dir) => [...new Set([clean, site])].map((name) => path.join(path.resolve(root, dir), name))),
-	];
+	// A "#" or "?" can also be part of the name of the file
+	const candidates = [...new Set([reference, clean])].flatMap((written) => {
+		const site = config.basePath !== "/" && written.startsWith(config.basePath) ? written.slice(config.basePath.length) : written;
+
+		return [
+			...bundle && !written.startsWith("/") ? [path.join(bundle, written)] : [],
+			...[...config.assetDirs, ...config.staticDirs].flatMap((dir) => [...new Set([written, site])].map((name) => path.join(path.resolve(root, dir), name))),
+		];
+	});
 
 	return candidates.find((file) => isInside(root, file) && fs.existsSync(file) && fs.statSync(file).isFile());
 }
