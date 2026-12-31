@@ -833,7 +833,7 @@ process.exitCode = 2;
 		await api.sites.current!.refresh();
 	});
 
-	test("keeps the day of a post without a time", async () => {
+	test("keeps the day of a post without a time, and warns when it won't appear", async () => {
 		const page = path.join(root, "content/notes/day.md");
 
 		write("content/notes/day.md", `---\ntitle: Day\ndate: ${first}\n---\n\nText\n`);
@@ -842,6 +842,8 @@ process.exitCode = 2;
 		await run("schedule");
 		assert.strictEqual(api.publisher.cardFor(page)?.calendar?.day, first);
 		assert.match(api.publisher.cardFor(page)!.notes.join(" "), /Dates on this site have no time/);
+		await api.publisher.adjust({ path: "content/notes/day.txt" });
+		assert.match(message(), /Hugo doesn't see a page/);
 		api.publisher.cancel();
 		fs.rmSync(page);
 		await api.sites.current!.refresh();

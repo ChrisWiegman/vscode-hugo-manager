@@ -284,6 +284,8 @@ export class Publisher implements vscode.Disposable {
 			checks.unshift({ message: `This page has other files in its folder, which would stay behind. End the path with /${path.posix.basename(source)}.`, blocks: true });
 		}
 
+		if ((mode === "publish" || mode === "schedule") && !address) checks.unshift({ message: `Hugo doesn't see a page at ${to}, so it won't appear. Check the path.` });
+
 		const twin = address?.url && mode !== "revert" && mode !== "save" && store.pages.find((item) => item.url && item.file !== file && item.status !== "draft" && sameUrl(item.url, address.url));
 
 		if (twin) checks.unshift({ message: `Another page already has this address: ${displayTitle(twin)}`, blocks: true });
@@ -294,6 +296,8 @@ export class Publisher implements vscode.Disposable {
 		if (mode === "save" && address && address.status !== "draft") checks.push({ message: "This page isn't a draft anymore. Publish it instead.", blocks: true });
 
 		if (mode !== "save" && address?.status === "expired") checks.push({ message: "The expiry date has passed, so this page won't appear." });
+
+		if (mode === "schedule" && address?.status === "scheduled" && address.expiryDate && new Date(address.expiryDate) <= date) checks.push({ message: "The expiry date comes before this one, so this page won't appear." });
 
 		if (mode === "update" && await this.addresses.check(store, document).then((found) => found && !found.kept)) {
 			checks.unshift({ message: "This changes the page's address. Choose what to do with the old one first.", blocks: true });
