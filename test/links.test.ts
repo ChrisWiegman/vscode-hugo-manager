@@ -74,4 +74,20 @@ describe("headingIds", () => {
 	it("names headings the way Hugo does", () => {
 		assert.deepStrictEqual([...headingIds("# What's *New* in 2.0?\n\n## Same\n\n## Same\n\nUnder\n---\n\n### Own {#mine}\n\n## [Link](/x/) ##\n\n<a id=\"html\"></a>\n\n```\n# code\n```\n")], ["whats-new-in-20", "same", "same-1", "under", "mine", "link", "html"]);
 	});
+
+	it("leaves out what isn't part of the text", () => {
+		// The names Hugo 0.173 gives these
+		const names = {
+			"_Hello_ world": "hello-world",
+			"snake_case_name": "snake_case_name",
+			"Some `_foo_bar_` code": "some-_foo_bar_-code",
+			"A [ref link][x] here": "a-ref-link-here",
+			"Q&amp;A two": "qa-two",
+			"a -- b": "a--b",
+			"Link https://example.org/x here": "link--here",
+			"Foot[^1] note": "foot-note",
+		};
+
+		for (const [heading, name] of Object.entries(names)) assert.deepStrictEqual([...headingIds(`## ${heading}\n`)], [name]);
+	});
 });

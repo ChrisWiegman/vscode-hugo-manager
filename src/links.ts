@@ -269,6 +269,21 @@ export function replaceLinks(body: string, from: string, to: string, page?: Pick
 	return found ? result : undefined;
 }
 
+/** The text of a heading as readers see it, without its code, which Hugo leaves as it is. */
+function headingText(text: string): string {
+	return text
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\[\^[^\]]+\]/g, "")
+		.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+		.split(/(`+[^`]+`+)/)
+		.map((part, i) => i % 2 === 1 ? part : part
+			.replace(/<[^>]*>|\bhttps?:\/\/[^\s<]+|&#?\w+;/g, "")
+			// 2 or 3 hyphens become a dash, which isn't part of a name
+			.replace(/-{2,3}/g, "")
+			.replace(/(?<![\p{L}\p{N}_])(_+)(\S|\S.*?\S)\1(?![\p{L}\p{N}_])/gu, "$2"))
+		.join("");
+}
+
 /** Names of the headings in a page the way Hugo makes them. */
 export function headingIds(body: string): Set<string> {
 	const ids = new Set<string>();
@@ -289,9 +304,7 @@ export function headingIds(body: string): Set<string> {
 			continue;
 		}
 
-		add(text
-			.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-			.replace(/<[^>]*>/g, "")
+		add(headingText(text)
 			.toLowerCase()
 			.replace(/[^\p{L}\p{N}\p{M}_\- ]/gu, "")
 			.replace(/ /g, "-"));
