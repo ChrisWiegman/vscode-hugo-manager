@@ -81,9 +81,15 @@ class TextField extends Field {
 			input: () => {
 				this.grow();
 				this.count();
-				this.change(this.input.value);
+
+				if (this.isComplete()) this.change(this.input.value);
 			},
-			blur: () => this.flush(),
+			blur: () => {
+				this.flush();
+
+				// What can't be used isn't in the file, so show what is
+				if (!this.isComplete()) this.show(this.state);
+			},
 			keydown: (event: KeyboardEvent) => {
 				if (state.id.toLowerCase() !== "title" || event.key !== "Enter" || event.isComposing) return;
 
@@ -101,6 +107,11 @@ class TextField extends Field {
 		if (COUNTED.has(state.id.toLowerCase())) this.element.append(this.length);
 
 		this.show(state);
+	}
+
+	/** A number can still be half typed, such as "-". */
+	private isComplete(): boolean {
+		return this.state.kind !== "number" || !Number.isNaN(Number(this.input.value));
 	}
 
 	protected show(state: FieldState): void {

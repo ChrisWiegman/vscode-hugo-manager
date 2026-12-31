@@ -927,6 +927,12 @@ process.exitCode = 2;
 		await panel().receive({ type: "edit", file: page, id: "title", value: "😁 Smile", edit: 1 });
 		assert.match(document.getText(), /^title: "😁 Smile"$/m);
 
+		// A minus is the start of a number
+		await panel().receive({ type: "edit", file: page, id: "weight", value: "-", edit: 2 });
+		assert.match(document.getText(), /^weight: 3$/m);
+		await panel().receive({ type: "edit", file: page, id: "weight", value: "-5", edit: 3 });
+		assert.match(document.getText(), /^weight: -5$/m);
+
 		await vscode.commands.executeCommand("workbench.action.files.revert");
 		fs.rmSync(page);
 		await api.sites.current!.refresh();

@@ -375,7 +375,10 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		if (Array.isArray(value) || typeof value === "boolean") {
 			result = value;
 		} else if (field.kind === "number") {
-			result = value.trim() === "" || Number.isNaN(Number(value)) ? undefined : Number(value);
+			// Something like "-" is a number that isn't finished
+			if (Number.isNaN(Number(value))) return text;
+
+			result = value.trim() === "" ? undefined : Number(value);
 		} else if (field.kind === "date") {
 			result = value ? dateText(store, document.uri.fsPath, current, value) : undefined;
 		} else {
