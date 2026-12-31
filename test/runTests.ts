@@ -7,7 +7,11 @@ import { addDays } from "../src/dates";
 
 function sanitizeLaunchEnv(): void {
 	delete process.env.ELECTRON_RUN_AS_NODE;
-	delete process.env.VSCODE_CLI;
+
+	// Inside VS Code these point at the window that is open, which would stop the tests
+	for (const name of Object.keys(process.env)) {
+		if (name.startsWith("VSCODE_")) delete process.env[name];
+	}
 }
 
 /** Creates a site with a repository to send it to. */
