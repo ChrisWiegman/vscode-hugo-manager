@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: Workflow schedules with unknown time zones, invalid cron steps or bracketed path filters no longer break scheduling
+time: 2026-12-30T18:35:25.69211-06:00

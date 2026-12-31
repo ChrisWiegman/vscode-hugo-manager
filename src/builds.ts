@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { parse } from "yaml";
+import { isZone } from "./conventions";
 import { addDays, dateIn, dayIn, weekday } from "./dates";
 
 /** A time a workflow runs by itself. */
@@ -35,8 +36,11 @@ function cronField(field: string, min: number, max: number): Set<number> {
 		const [range, step] = part.split("/");
 		const [from, to] = range === "*" ? [min, max] : range.split("-").map(read);
 		const end = to ?? (step ? max : from);
+		const increment = Math.max(1, Number(step ?? 1) || 1);
 
-		for (let i = from; i <= end; i += Number(step ?? 1) || 1) values.add(i);
+		if (Number.isNaN(from) || Number.isNaN(end)) continue;
+
+		for (let i = from; i <= end; i += increment) values.add(i);
 	}
 
 	return values;
@@ -134,7 +138,7 @@ export function findBuilds(root: string): Build[] {
 				const on = isMap(triggers) ? triggers : Object.fromEntries((strings(triggers) ?? []).map((name) => [name, null]));
 				const schedules = ([on.schedule ?? []].flat() as { cron?: unknown; timezone?: unknown }[])
 					.filter((item) => typeof item?.cron === "string")
-					.map((item) => ({ cron: item.cron as string, zone: typeof item.timezone === "string" ? item.timezone : "UTC" }));
+					.map((item) => ({ cron: item.cron as string, zone: isZone(item.timezone) ? item.timezone : "UTC" }));
 				const push = isMap(on.push) ? on.push : {};
 				const names = (...keys: string[]): boolean => keys.some((key) => key in push);
 				// With only tags listed, sending a page to a branch doesn't start it
@@ -159,7 +163,7 @@ function matches(patterns: string[], name: string): boolean {
 	return patterns.reduce((result, pattern) => {
 		const isNegative = pattern.startsWith("!");
 		const source = pattern.replace(/^!/, "")
-			.replace(/[.+^${}()|\\]/g, "\\$&")
+			.replace(/[.+^${}()|[\]\\]/g, "\\$&")
 			.replace(/\*\*\/|\*\*|\*|\?/g, (part) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*" })[part] ?? "[^/]");
 
 		return new RegExp(`^${source}$`).test(name) ? !isNegative : result;

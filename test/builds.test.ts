@@ -38,6 +38,7 @@ describe("builds", () => {
 		assert.strictEqual(next("30 6 * * MON,fri", "2027-01-05T00:00:00Z"), "2027-01-08T06:30");
 		assert.strictEqual(next("0 0 1 */2 *", "2027-01-05T00:00:00Z"), "2027-03-01T00:00");
 		assert.strictEqual(next("nonsense", "2027-01-05T00:00:00Z"), undefined);
+		assert.strictEqual(next("*/-1 * * * *", "2027-01-05T00:00:00Z"), "2027-01-05T00:00");
 		assert.strictEqual(next("0 8 * * *", "2027-01-04T00:00:00Z", "America/Chicago"), "2027-01-04T14:00");
 		assert.strictEqual(next("0 8 * * *", "2027-07-05T00:00:00Z", "America/Chicago"), "2027-07-05T13:00");
 	});
@@ -66,6 +67,19 @@ describe("builds", () => {
 		assert.strictEqual(startsBuild(builds, "main", ["content/drafts/a.md", "assets/a.png"]), true);
 		assert.strictEqual(startsBuild(builds, "next", ["content/posts/a.md"]), false);
 		assert.strictEqual(startsBuild([], "main", ["a"]), undefined);
+	});
+
+	it("copes with invalid time zones and bracketed paths in workflows", () => {
+		write(root, {
+			".github/workflows/deploy.yml": "on:\n  push:\n    branches: [main]\n    paths:\n      - \"content/[drafts/**\"\n  schedule:\n    - cron: \"0 8 * * *\"\n      timezone: \"Not/A_Zone\"\njobs:\n  a:\n    steps:\n      - run: hugo && ./deploy\n",
+		});
+
+		const builds = findBuilds(root);
+
+		assert.deepStrictEqual(builds[0].schedules, [{ cron: "0 8 * * *", zone: "UTC" }]);
+		assert.strictEqual(nextBuild(builds, new Date("2027-01-04T00:00:00Z"))?.toISOString().slice(0, 16), "2027-01-04T08:00");
+		assert.strictEqual(startsBuild(builds, "main", ["content/[drafts/a.md"]), true);
+		assert.strictEqual(startsBuild(builds, "main", ["content/posts/a.md"]), false);
 	});
 
 	it("knows that a build for tags doesn't start when a page is sent", () => {
