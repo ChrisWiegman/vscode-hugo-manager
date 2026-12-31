@@ -221,6 +221,11 @@ describe("toList", () => {
 });
 
 describe("values other pages write in another way", () => {
+	it("keeps tags that are numbers when another one is added", () => {
+		assert.strictEqual(setField("---\ntags:\n  - 2026\n  - Review\n---\n", ["tags"], ["2026", "Review", "New"]), "---\ntags:\n  - 2026\n  - Review\n  - New\n---\n");
+		assert.strictEqual(setField("---\ntags: [2026, Review]\n---\n", ["tags"], ["2026"]), "---\ntags: [2026]\n---\n");
+	});
+
 	it("writes a date TOML doesn't know as text", () => {
 		assert.strictEqual(setField("+++\ntitle = \"A\"\n+++\n", ["date"], new DateText("2027-01-04 08:00:00 -0600")), "+++\ntitle = \"A\"\ndate = \"2027-01-04 08:00:00 -0600\"\n+++\n");
 		assert.strictEqual(setField("+++\ntitle = \"A\"\n+++\n", ["date"], new DateText("2027-01-04T08:00:00-06:00")), "+++\ntitle = \"A\"\ndate = 2027-01-04T08:00:00-06:00\n+++\n");

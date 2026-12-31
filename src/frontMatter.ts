@@ -255,7 +255,10 @@ function verify(before: Data, after: FrontMatter | undefined, path: string[], va
 
 	const matches = value === undefined || (value instanceof DateText
 		? typeof actual === "string" && sameDate(actual, value.text)
-		: isDeepStrictEqual(typeof actual === "string" && typeof value === "string" ? actual.trimEnd() : actual, typeof value === "string" ? value.trimEnd() : value));
+		: Array.isArray(value)
+			// A tag such as 2026 is a number in the file, and stays one
+			? Array.isArray(actual) && isDeepStrictEqual(actual.map((item) => typeof item === "number" || typeof item === "boolean" ? String(item) : item as unknown), value)
+			: isDeepStrictEqual(typeof actual === "string" && typeof value === "string" ? actual.trimEnd() : actual, typeof value === "string" ? value.trimEnd() : value));
 
 	if (!after || after.error || !matches || !isDeepStrictEqual(after.data, expected)) {
 		throw new EditError(`"${path.join(".")}" can't be changed safely here. Edit it in the file instead.`);
