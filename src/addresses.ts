@@ -104,10 +104,19 @@ export class Addresses {
 		// Someone already chose to redirect the old address
 		if (aliases.some((item) => sameUrl(item.startsWith("/") ? item : `/${item}`, alias))) return undefined;
 
-		const keep = setField(text, ["slug"], decodeURIComponent(live.url.replace(/\/+$/, "").split("/").pop() ?? ""));
+		const last = live.url.replace(/\/+$/, "").split("/").pop() ?? "";
+		const keep = setField(text, ["slug"], decoded(last));
 		const canKeep = sameUrl(await predict(keep) ?? "", live.url);
 
 		return { live: live.url, next, kept: false, keep: canKeep ? keep : undefined, useNew: setField(text, ["aliases"], [...aliases, alias]) };
+	}
+}
+
+function decoded(value: string): string {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
 	}
 }
 

@@ -138,7 +138,19 @@ export class Publisher implements vscode.Disposable {
 		const page = store.pageFor(file);
 
 		// A draft doesn't have to be ready for the site
-		if (mode === "send" && page?.status === "draft") mode = "save";
+		if ((mode === "send" || mode === "update") && page?.status === "draft") mode = "save";
+
+		if (mode === "revert" && page?.status === "draft") {
+			void vscode.window.showInformationMessage("This page is already a draft.");
+
+			return;
+		}
+
+		if (mode === "publish" && page?.status === "published") {
+			void vscode.window.showInformationMessage("This page is already published.");
+
+			return;
+		}
 
 		const plan: Plan = { store, file, mode, day: today, time: timeIn(new Date(), zone), suggested: false, busy: true };
 
@@ -772,7 +784,7 @@ function movedPath(source: string): string {
 }
 
 function draftPath(source: string, type: ContentType, oldDay?: string): string {
-	if (type.draftMode.kind === "inPlace") return source;
+	if (type.draftMode.kind === "inPlace" || source.startsWith(`${type.draftMode.folder}/`) || !source.startsWith(`${type.folder}/`)) return source;
 
 	const name = nameInPath(source.slice(type.folder.length + 1), oldDay);
 

@@ -40,9 +40,9 @@ export function publishedPath(source: string, type: ContentType, types: ContentT
 		return `${type.folder}/${fillTemplate(template, day, slugify(title))}${languageOf(source)}${suffix}`;
 	}
 
-	const relative = source.slice(type.folder.length + 1);
+	if (!usesDate(type.pattern.template) || !source.startsWith(`${type.folder}/`)) return source;
 
-	if (!usesDate(type.pattern.template)) return source;
+	const relative = source.slice(type.folder.length + 1);
 
 	// Without its old date, a path only has its date recognized when it matches the usual form
 	const name = nameInPath(relative, oldDay ?? dayInPath(relative, type.pattern.template));

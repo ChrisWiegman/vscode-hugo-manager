@@ -83,7 +83,7 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 
 		if (!typed) return undefined;
 
-		source = typed.trim();
+		source = typed.trim().replaceAll("\\", "/");
 	}
 
 	const file = path.join(store.root, source);
@@ -111,9 +111,10 @@ async function create(store: SiteStore, type: ContentType): Promise<string | und
 }
 
 function problemWith(store: SiteStore, source: string): string | undefined {
-	const file = path.join(store.root, source);
+	const normalized = source.replaceAll("\\", "/");
+	const file = path.join(store.root, normalized);
 
-	if (!isInside(path.join(store.root, store.config!.contentDir), file) || !/\.\w+$/.test(source)) return `Use a file inside ${store.config!.contentDir}/`;
+	if (!isInside(path.join(store.root, store.config!.contentDir), file) || !/\.\w+$/.test(normalized)) return `Use a file inside ${store.config!.contentDir}/`;
 
 	return fs.existsSync(file) ? "This file already exists" : undefined;
 }

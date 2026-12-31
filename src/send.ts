@@ -112,9 +112,10 @@ export async function changedFiles(remote: Remote, files: string[]): Promise<Map
 /** Files in the folder that only exist on this computer in their current form, as absolute paths. */
 export async function unsentFiles(remote: Remote, dir: string): Promise<Set<string>> {
 	const folder = relative(remote, dir);
+	const scope = folder ? [folder] : [];
 	const [changed, committed] = await Promise.all([
-		uncommitted(remote, [folder]),
-		git(remote.top, ["diff", "--name-only", "-z", "--no-renames", `${remote.upstream}...HEAD`, "--", folder]).then(split),
+		uncommitted(remote, scope),
+		git(remote.top, ["diff", "--name-only", "-z", "--no-renames", `${remote.upstream}...HEAD`, ...folder ? ["--", folder] : []]).then(split),
 	]);
 	const root = path.resolve(dir);
 
@@ -124,7 +125,7 @@ export async function unsentFiles(remote: Remote, dir: string): Promise<Set<stri
 /** Files in the folder that were sent in some form, as absolute paths. */
 export async function onlineFiles(remote: Remote, dir: string): Promise<Set<string>> {
 	const folder = relative(remote, dir);
-	const names = split(await git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", remote.upstream, "--", `${folder}/`]));
+	const names = split(await git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", remote.upstream, ...folder ? ["--", `${folder}/`] : []]));
 	const root = path.resolve(dir);
 
 	return new Set(names.map((file) => path.join(root, path.posix.relative(folder, file))));

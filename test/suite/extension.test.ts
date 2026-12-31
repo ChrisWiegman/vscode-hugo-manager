@@ -876,4 +876,22 @@ process.exitCode = 2;
 			fs.rmSync(dirTwo, { recursive: true, force: true });
 		}
 	});
+
+	test("ignores revert on a draft and publish on a published page", async () => {
+		const published = api.sites.current!.pages.find((item) => item.title === "Post 1")!.file;
+
+		await vscode.window.showTextDocument(vscode.Uri.file(published));
+		await run("publish");
+		assert.strictEqual(api.publisher.cardFor(published), undefined);
+
+		const draft = path.join(root, "content/drafts/already-draft.md");
+
+		write("content/drafts/already-draft.md", "---\ntitle: Already Draft\ndraft: true\n---\n\nText\n");
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(draft));
+		await run("revert");
+		assert.strictEqual(api.publisher.cardFor(draft), undefined);
+		fs.rmSync(draft);
+		await api.sites.current!.refresh();
+	});
 });
