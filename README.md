@@ -2,6 +2,8 @@
 
 A VS Code extension that turns the editor into a CMS for Hugo sites. Find any page, write without front matter in the way, see the real page as you type and publish with a button.
 
+This is an independent project. It isn't affiliated with or endorsed by the [Hugo](https://gohugo.io) project.
+
 **There's nothing to set up.** Open a Hugo site and the extension works out your content types, fields, file names and drafts from Hugo and your newest pages.
 
 ## Getting started
