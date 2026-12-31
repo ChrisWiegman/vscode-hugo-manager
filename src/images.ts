@@ -40,8 +40,10 @@ export interface ImageReference {
 }
 
 function decode(value: string): string {
+	const clean = value.replace(/[?#].*$/, "");
+
 	try {
-		return decodeURI(value);
+		return decodeURIComponent(clean) + value.slice(clean.length);
 	} catch {
 		return value;
 	}
@@ -112,7 +114,7 @@ export function resolveImage(reference: string, pageFile: string, root: string, 
 		...[...config.assetDirs, ...config.staticDirs].flatMap((dir) => [...new Set([clean, site])].map((name) => path.join(path.resolve(root, dir), name))),
 	];
 
-	return candidates.find((file) => fs.existsSync(file) && fs.statSync(file).isFile());
+	return candidates.find((file) => isInside(root, file) && fs.existsSync(file) && fs.statSync(file).isFile());
 }
 
 /** The folder for new images from the settings of Hugo Image Importer, which has to be part of the site. */

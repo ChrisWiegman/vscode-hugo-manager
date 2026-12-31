@@ -73,6 +73,7 @@ describe("renameInText", () => {
 
 	it("knows encoded names and images that belong to 1 page", () => {
 		assert.strictEqual(rename("![](/images/my%20desk.jpg) ![](</images/my desk.jpg>)", "/images/my desk.jpg"), "![](/images/new.jpg) ![](</images/new.jpg>)");
+		assert.strictEqual(rename("![](/images/a%20%281%29.jpg)", "/images/a (1).jpg"), "![](/images/new.jpg)");
 		assert.strictEqual(rename("![](own.jpg) ![](./own.jpg) ![](/images/own.jpg)", "own.jpg"), "![](new.jpg) ![](./new.jpg) ![](/images/own.jpg)");
 	});
 });

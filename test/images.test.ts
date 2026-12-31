@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { imageReferences, importFolder, listImages, markdownImage } from "../src/images";
+import { imageReferences, importFolder, listImages, markdownImage, resolveImage } from "../src/images";
 import { makeConfig, makePage, tempDir, write } from "./helpers";
 
 describe("imageReferences", () => {
@@ -74,5 +74,18 @@ describe("the month of an image", () => {
 describe("markdownImage", () => {
 	it("encodes what would end the path early", () => {
 		assert.strictEqual(markdownImage("/a (1).png", "A [b]"), "![A \\[b\\]](/a%20%281%29.png)");
+		assert.strictEqual(imageReferences(markdownImage("/a#1?2.png", "Alt"), {})[0].path, "/a#1?2.png");
+	});
+});
+
+describe("resolveImage", () => {
+	it("never resolves images outside the site root", () => {
+		const outer = tempDir();
+		const root = path.join(outer, "site");
+
+		write(outer, { "secret.png": "x", "site/assets/ok.png": "x" });
+		assert.strictEqual(resolveImage("../../secret.png", path.join(root, "content/a.md"), root, makeConfig(root)), undefined);
+		assert.strictEqual(resolveImage("/ok.png", path.join(root, "content/a.md"), root, makeConfig(root)), path.join(root, "assets/ok.png"));
+		fs.rmSync(outer, { recursive: true, force: true });
 	});
 });

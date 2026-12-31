@@ -90,7 +90,8 @@ export function renameInText(text: string, imagePath: string, name: string, conf
 	const full = imagePath.replace(/^\//, "");
 	const site = [config.baseUrl.replace(/\/$/, ""), config.basePath.replace(/\/$/, "")].filter(Boolean).map(escape);
 	const start = imagePath.startsWith("/") ? `(?:${site.map((item) => `${item}/|`).join("")}/)?` : "(?:\\./)?";
-	const written = [...new Set([full, encodeURI(full), full.replaceAll(" ", "%20")])].map(escape).join("|");
+	const encodeSpecial = (upper: boolean): string => encodeURI(full).replace(/[()?#]/g, (char) => `%${char.charCodeAt(0).toString(16)[upper ? "toUpperCase" : "toLowerCase"]()}`);
+	const written = [...new Set([full, encodeURI(full), encodeSpecial(false), encodeSpecial(true), full.replaceAll(" ", "%20")])].map(escape).join("|");
 	const pattern = new RegExp(`(?<![\\w./%-])${start}(?:${written})(?![\\w%-]|\\.\\w)`, "g");
 
 	return [...withoutCode(text).matchAll(pattern)].map((match) => {
