@@ -26,6 +26,17 @@ describe("readFrontMatter", () => {
 		assert.strictEqual(text.slice(result.bodyStart), "\r\nBody");
 	});
 
+	it("finds it under blank lines, as Hugo does", () => {
+		const text = "\n \n---\ntitle: A\n---\nBody";
+
+		assert.deepStrictEqual(readFrontMatter(text)?.data, { title: "A" });
+		assert.strictEqual(readFrontMatter(text)?.endLine, 4);
+		assert.strictEqual(setField(text, ["title"], "B"), "\n \n---\ntitle: B\n---\nBody");
+		assert.deepStrictEqual(readFrontMatter("\n{\n\"title\": \"A\"\n}\nBody")?.data, { title: "A" });
+		assert.strictEqual(readFrontMatter("\n\n---\ntitle: A\ntags: \"a\n---\n")?.error?.line, readFrontMatter("---\ntitle: A\ntags: \"a\n---\n")!.error!.line + 2);
+		assert.strictEqual(readFrontMatter("Text\n\n---\ntitle: A\n---\n"), undefined);
+	});
+
 	it("reads empty front matter", () => {
 		assert.deepStrictEqual(readFrontMatter("---\n---\nBody")?.data, {});
 		assert.deepStrictEqual(readFrontMatter("---\n# only a comment\n---\n")?.data, {});

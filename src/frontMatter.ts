@@ -40,9 +40,10 @@ function lineOf(text: string, offset: number): number {
 
 /** Finds and reads the front matter, or returns undefined when the text has none. */
 export function readFrontMatter(text: string): FrontMatter | undefined {
-	const open = /^\uFEFF?(---|\+\+\+)[ \t]*\r?\n/.exec(text);
+	// Hugo allows blank lines and spaces above it
+	const open = /^\s*(---|\+\+\+)[ \t]*\r?\n/.exec(text);
 
-	if (!open) return /^\uFEFF?\{(?!\{)/.test(text) ? readJson(text) : undefined;
+	if (!open) return /^\s*\{(?!\{)/.test(text) ? readJson(text) : undefined;
 
 	const format = DELIMITERS[open[1]];
 	const start = open[0].length;
@@ -59,7 +60,7 @@ export function readFrontMatter(text: string): FrontMatter | undefined {
 	try {
 		result.data = parseData(text.slice(start, end), format);
 	} catch (err) {
-		result.error = describeError(err);
+		result.error = describeError(err, lineOf(text, start));
 	}
 
 	return result;
@@ -92,12 +93,12 @@ class ParseError extends Error {
 	}
 }
 
-function describeError(err: unknown): { message: string; line: number } {
+function describeError(err: unknown, firstLine: number): { message: string; line: number } {
 	const message = (err instanceof Error ? err.message : String(err)).split("\n")[0].replace(/ at line \d+, column \d+:?$/, "");
 	const line = (err as { line?: unknown }).line;
 
-	// Both parsers count from 1 and don't see the opening delimiter, so this is the line in the file
-	return { message, line: typeof line === "number" ? line : 0 };
+	// Both parsers count from 1 and don't see the opening delimiter or what is above it
+	return { message, line: typeof line === "number" ? firstLine + line - 1 : 0 };
 }
 
 function parseYaml(source: string): YAMLMap | undefined {
