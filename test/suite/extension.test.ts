@@ -760,4 +760,32 @@ process.exitCode = 2;
 		await vscode.commands.executeCommand("workbench.action.files.revert");
 		fs.rmSync(document.uri.fsPath);
 	});
+
+	test("makes a page a bundle when that path is typed, and never leaves files of a bundle behind", async () => {
+		const single = "content/drafts/typed.md";
+		const bundle = "content/posts/typed/index.md";
+
+		write(single, "---\ntitle: Typed\ntags:\n  - A\ndraft: true\n---\n\nText\n");
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, single)));
+		await run("publish");
+		await api.publisher.adjust({ path: bundle });
+		await api.publisher.confirm("local");
+		assert.strictEqual(api.publisher.cardFor(path.join(root, single))?.error, undefined);
+		assert.match(read(bundle), /^title: Typed$/m);
+		assert.ok(!fs.existsSync(path.join(root, single)));
+
+		write("content/posts/typed/photo.png", "1");
+		write(bundle, read(bundle).replace("draft: false", "draft: true").replace(/^(title.*)$/m, "$1\ndraft: true"));
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, bundle)));
+		await run("publish");
+		await api.publisher.adjust({ path: "content/posts/typed-again.md" });
+		assert.match(message(), /other files/);
+		assert.deepStrictEqual(api.publisher.cardFor(path.join(root, bundle))!.confirm, []);
+		api.publisher.cancel();
+		assert.ok(fs.statSync(path.join(root, bundle)).isFile());
+		fs.rmSync(path.join(root, "content/posts/typed"), { recursive: true });
+		await api.sites.current!.refresh();
+	});
 });

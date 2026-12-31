@@ -180,7 +180,8 @@ export class Publisher implements vscode.Disposable {
 		if (isTime(change.time)) plan.time = change.time;
 
 		if (change.path !== undefined) {
-			const typed = change.path.trim().replace(/^\/+/, "");
+			const written = change.path.trim().replace(/^\/+/, "");
+			const typed = written && path.posix.normalize(written);
 
 			plan.customPath = typed && typed !== plan.result?.to ? typed : plan.customPath;
 		}
@@ -278,6 +279,10 @@ export class Publisher implements vscode.Disposable {
 		const notes: string[] = [];
 
 		if (to !== source && fs.existsSync(path.join(store.root, movedPath(to)))) checks.unshift({ message: `There is already a file at ${to}. Change the path.`, blocks: true });
+
+		if (to !== source && isBundleFile(source) && !isBundleFile(to) && (await fs.promises.readdir(path.dirname(file))).length > 1) {
+			checks.unshift({ message: `This page has other files in its folder, which would stay behind. End the path with /${path.posix.basename(source)}.`, blocks: true });
+		}
 
 		const twin = address?.url && mode !== "revert" && mode !== "save" && store.pages.find((item) => item.url && item.file !== file && item.status !== "draft" && sameUrl(item.url, address.url));
 
@@ -836,12 +841,17 @@ class EditorHost implements PublishHost {
 	async move(from: string, to: string): Promise<void> {
 		// Moving through VS Code makes open tabs follow
 		const edit = new vscode.WorkspaceEdit();
-		const uri = (source: string): vscode.Uri => vscode.Uri.file(path.join(this.store.root, movedPath(source)));
+		// Only a bundle that stays one moves as a whole folder
+		const asFolder = isBundleFile(from) && isBundleFile(to);
+		const uri = (source: string): vscode.Uri => vscode.Uri.file(path.join(this.store.root, asFolder ? movedPath(source) : source));
 
 		await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri(to), ".."));
 		edit.renameFile(uri(from), uri(to), { overwrite: false });
 
 		if (!await vscode.workspace.applyEdit(edit) || !fs.existsSync(uri(to).fsPath)) throw new Error("The page couldn't be moved.");
+
+		// This only removes a folder that is empty now
+		if (isBundleFile(from) && !asFolder) await fs.promises.rmdir(path.dirname(uri(from).fsPath)).catch(() => undefined);
 
 		this.file = path.join(this.store.root, to);
 		this.document = await vscode.workspace.openTextDocument(this.file);
