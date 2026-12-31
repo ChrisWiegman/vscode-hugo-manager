@@ -13,7 +13,7 @@ import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
 import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
 import { sameUrl } from "./search";
-import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
+import { changedFiles, checkBranch, committedText, Remote, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
@@ -66,6 +66,7 @@ interface FileChange {
 }
 
 interface Result {
+	remote?: Remote;
 	source: string;
 	to: string;
 	date: Date;
@@ -356,13 +357,14 @@ export class Publisher implements vscode.Disposable {
 
 		if (inFolder && !title && mode !== "revert") to = source;
 
-		const commits = store.remote ? await waitingCommits(store.remote) : [];
+		const { remote } = store;
+		const commits = remote ? await waitingCommits(remote) : [];
 		const files = await this.filesToSend(store, { source, to, text: change(text), links, pending, heldImages });
 		const buildNote = this.buildNote(store, mode, files);
 
 		if (buildNote) notes.push(buildNote);
 
-		return { source, to, date, change, changeWithToday, address, links, pending, heldImages, files, commits, checks, notes, title };
+		return { remote, source, to, date, change, changeWithToday, address, links, pending, heldImages, files, commits, checks, notes, title };
 	}
 
 	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */
@@ -641,6 +643,8 @@ export class Publisher implements vscode.Disposable {
 		const target = path.join(store.root, result.to);
 
 		try {
+			if (id !== "local" && result.remote) await checkBranch(result.remote);
+
 			const updated: LinkChange[] = [];
 			const change = id === "sendToday" ? result.changeWithToday ?? result.change : result.change;
 
@@ -681,7 +685,9 @@ export class Publisher implements vscode.Disposable {
 	}
 
 	private async send(store: SiteStore, target: string, result: Result, mode: CardMode): Promise<boolean> {
-		if (!store.remote) return false;
+		const { remote } = result;
+
+		if (!remote) return false;
 
 		const text = await fs.promises.readFile(target, "utf8");
 		const matter = readFrontMatter(text);
@@ -696,7 +702,7 @@ export class Publisher implements vscode.Disposable {
 		try {
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: mode === "save" ? "Saving the draft…" : `Sending “${result.title || "page"}” to the site…` },
-				() => send(store.remote!, files, messageFor(mode, result, store.typeFor(target), store.zone)),
+				() => send(remote, files, messageFor(mode, result, store.typeFor(target), store.zone)),
 			);
 			await this.forgetMove(store, result.to);
 			await this.forgetLinks(store, result.to);
@@ -742,7 +748,7 @@ export class Publisher implements vscode.Disposable {
 
 /** What the confirmation promises. When it differs, it has to be shown again. */
 function scopeOf(result: Result | undefined): string | undefined {
-	return result && JSON.stringify([result.to, result.address?.permalink, result.links.map((link) => [link.page.source, link.sends]), result.files.map((file) => [file.name, file.change]), result.commits, result.notes, result.checks.map((check) => check.message)]);
+	return result && JSON.stringify([result.remote, result.to, result.address?.permalink, result.links.map((link) => [link.page.source, link.sends]), result.files.map((file) => [file.name, file.change]), result.commits, result.notes, result.checks.map((check) => check.message)]);
 }
 
 function imagesOf(store: SiteStore, file: string, body: string, data: Data): string[] {
@@ -894,7 +900,7 @@ function describe(plan: Plan): CardState {
 		path: result && mode !== "update" && mode !== "send" && mode !== "save" && (result.to !== result.source || plan.customPath)
 			? { value: result.to, editable: true, moves: result.to !== result.source }
 			: undefined,
-		sends: result && store.remote ? { to: `${store.remote.upstream}${store.remote.host ? ` on ${store.remote.host}` : ""}`, files: result.files.map(({ name, change }) => ({ name, change })), commits: result.commits } : undefined,
+		sends: result?.remote ? { to: `${result.remote.upstream}${result.remote.host ? ` on ${result.remote.host}` : ""}`, files: result.files.map(({ name, change }) => ({ name, change })), commits: result.commits } : undefined,
 		notes: [...plan.notice ? [plan.notice] : [], ...result?.notes ?? []],
 		checks,
 		error: plan.error,

@@ -174,6 +174,12 @@ export async function waitingCommits(remote: Remote): Promise<string[]> {
 
 async function commit(remote: Remote, files: string[], message: string): Promise<void> {
 	const paths = [...new Set(files.map((file) => relative(remote, file)))];
+	// A move must never commit just the deletion because Git hid the new page.
+	const ignored = split(await git(remote.top, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ...literal(paths)]));
+	const hidden = ignored.find((name) => paths.includes(name));
+
+	if (hidden) throw new SendError(`Git ignored ${hidden}. Check your ignore rules before sending.`);
+
 	const ours = await uncommitted(remote, paths);
 
 	if (ours.length === 0) return;
@@ -236,8 +242,19 @@ async function combine(remote: Remote): Promise<void> {
 	});
 }
 
+/** The confirmation may still be open when someone switches branches. */
+export async function checkBranch(remote: Remote): Promise<void> {
+	const current = await findRemote(remote.top);
+
+	if (current?.branch !== remote.branch || current.remote !== remote.remote || current.upstream !== remote.upstream) {
+		throw new SendError("The branch or its upstream changed. Check the destination before sending again.", true);
+	}
+}
+
 /** Commits only these files and folders, brings in anything newer and pushes. */
 export async function send(remote: Remote, files: string[], message: string): Promise<void> {
+	if (files.length === 0) return;
+
 	const busy = ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD"];
 	const dir = path.resolve(remote.top, (await git(remote.top, ["rev-parse", "--git-dir"])).trim());
 
@@ -245,12 +262,14 @@ export async function send(remote: Remote, files: string[], message: string): Pr
 		throw new SendError("Git is in the middle of combining changes. Finish that first.", true);
 	}
 
+	await checkBranch(remote);
 	await commit(remote, files, message);
 
 	const target = (await git(remote.top, ["config", `branch.${remote.branch}.merge`])).trim();
 
 	for (let attempt = 1; ; attempt++) {
 		await combine(remote);
+		await checkBranch(remote);
 
 		try {
 			await git(remote.top, ["push", "--quiet", remote.remote, `HEAD:${target}`]);

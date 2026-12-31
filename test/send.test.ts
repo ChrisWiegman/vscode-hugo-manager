@@ -62,6 +62,31 @@ describe("sending", function() {
 		assert.deepStrictEqual(git(site, "status", "--porcelain").split("\n").map((line) => line.trim()), ["M notes.txt", "M  staged.txt", "?? stray.md"]);
 	});
 
+	it("never commits the whole site for an empty selection", async () => {
+		write(site, { "notes.txt": "private\n" });
+		await send(remote, [], "Send");
+
+		assert.strictEqual(git(site, "log", "-1", "--format=%s"), "Start");
+	});
+
+	it("stops if the branch changed since confirmation", async () => {
+		git(site, "checkout", "-q", "-b", "other");
+		write(site, { "content/a.md": "other branch\n" });
+
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"), /branch/i);
+		assert.strictEqual(git(site, "log", "-1", "--format=%s"), "Start");
+		assert.strictEqual(git(dir, "--git-dir=remote.git", "show", "main:content/a.md"), "a");
+	});
+
+	it("stops before removing the old page when Git ignores its destination", async () => {
+		write(site, { ".gitignore": "content/drafts/\n", "content/drafts/new.md": "draft\n" });
+		fs.unlinkSync(file("content/a.md"));
+
+		await assert.rejects(send(remote, [file("content/drafts/new.md"), file("content/a.md")], "Move"), /ignored/i);
+		assert.strictEqual(git(site, "log", "-1", "--format=%s"), "Start");
+		assert.strictEqual(git(site, "diff", "--cached", "--name-only"), "");
+	});
+
 	it("removes a folder that moved away", async () => {
 		write(site, { "content/drafts/b/index.md": "draft\n", "content/drafts/b/i.png": "x" });
 		await send(remote, [file("content/drafts/b")], "Save");

@@ -261,7 +261,8 @@ export class SiteStore implements vscode.Disposable {
 		if (this.watchesGit || !this.remote) return;
 
 		this.watchesGit = true;
-		this.watch(".git/{HEAD,index,packed-refs,refs/remotes/**}", () => {
+		this.watch(".git/{HEAD,config}", () => this.schedule(true), this.remote.top);
+		this.watch(".git/{index,packed-refs,refs/remotes/**}", () => {
 			clearTimeout(this.gitTimer);
 			this.gitTimer = setTimeout(() => {
 				void this.readUnsent().then(() => this.changed.fire());
