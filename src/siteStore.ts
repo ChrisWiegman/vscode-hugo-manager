@@ -308,6 +308,17 @@ export class SiteManager implements vscode.Disposable {
 	}
 
 	async find(): Promise<void> {
+		const folders = (vscode.workspace.workspaceFolders ?? []).filter((folder) => folder.uri.scheme === "file").map((folder) => folder.uri.fsPath);
+
+		for (const [root, store] of [...this.stores]) {
+			if (folders.some((folder) => isInside(folder, root))) continue;
+
+			if (this.active === store) this.active = undefined;
+
+			store.dispose();
+			this.stores.delete(root);
+		}
+
 		const open = activeFile();
 
 		if (open && this.storeFor(open)) this.follow(open);

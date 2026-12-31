@@ -10,6 +10,13 @@ export async function renameTermEverywhere(store: SiteStore): Promise<void> {
 	await store.ready();
 
 	const taxonomies = (store.config?.taxonomies ?? []).filter((name) => store.pages.some((page) => page.terms[name]?.length > 0));
+
+	if (taxonomies.length === 0) {
+		void vscode.window.showInformationMessage("There are no tags or categories on this site yet.");
+
+		return;
+	}
+
 	const taxonomy = taxonomies.length < 2 ? taxonomies[0] : await vscode.window.showQuickPick(taxonomies, { placeHolder: "What do you want to rename?" });
 
 	if (!taxonomy) return;
@@ -39,7 +46,13 @@ export async function termEdit(store: SiteStore, taxonomy: string, from: string,
 		const uri = vscode.Uri.file(page.file);
 		const open = vscode.workspace.textDocuments.find((document) => document.uri.fsPath === page.file);
 		const text = open?.getText() ?? await fs.promises.readFile(page.file, "utf8");
-		const updated = renameTerm(text, readFrontMatter(text)?.data ?? {}, taxonomy, from, to);
+		let updated: string | undefined;
+
+		try {
+			updated = renameTerm(text, readFrontMatter(text)?.data ?? {}, taxonomy, from, to);
+		} catch (err) {
+			throw new Error(`${page.source}: ${err instanceof Error ? err.message : String(err)}`);
+		}
 		const change = updated === undefined ? undefined : smallestChange(text, updated);
 
 		if (!change) continue;

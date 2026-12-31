@@ -21,7 +21,7 @@ describe("readReport", () => {
 	});
 
 	it("leaves out links inside the site and what Lychee couldn't read as an address", () => {
-		const links = ["error:", "file:///site/content/b.md", "mailto:me@example.com", "https://example.com", "https://example.com/about/"];
+		const links = ["error:", "file:///site/content/b.md", "mailto:me@example.com", "https://example.com", "https://EXAMPLE.COM/about/", "https://example.com#top", "https://example.com?ref=1"];
 
 		assert.deepStrictEqual(read({ error_map: { "content/posts/a.md": links.map((url) => link(url, 1)) } }), []);
 		assert.strictEqual(read({ error_map: { "content/posts/a.md": [link("https://example.community/", 1)] } }).length, 1);

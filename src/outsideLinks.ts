@@ -29,8 +29,12 @@ const MAX_ERROR_CHARS = 2000;
 /** Reads a report of Lychee, without links inside the site, as those are checked before publishing. */
 export function readReport(json: string, root: string, baseUrl: string): OutsideLink[] {
 	const report = JSON.parse(json) as Record<string, Record<string, Found[]> | undefined>;
-	const site = baseUrl.replace(/\/+$/, "");
-	const isInternal = (url: string): boolean => site !== "" && (url === site || url.startsWith(`${site}/`));
+	const site = baseUrl.replace(/\/+$/, "").toLowerCase();
+	const isInternal = (url: string): boolean => {
+		const lower = url.toLowerCase();
+
+		return site !== "" && (lower === site || lower.startsWith(`${site}/`) || lower.startsWith(`${site}?`) || lower.startsWith(`${site}#`));
+	};
 
 	return [report.error_map, report.timeout_map]
 		.flatMap((files) => Object.entries(files ?? {}))
@@ -80,7 +84,10 @@ function runLychee(args: string[], root: string, signal: AbortSignal): Promise<{
 		child.stderr.setEncoding("utf8").on("data", (text: string) => {
 			errors = (errors + text).slice(-MAX_ERROR_CHARS);
 		});
-		child.on("error", (err: NodeJS.ErrnoException) => reject(new LycheeError(err.message, err.code === "ENOENT")));
+		child.on("error", (err: NodeJS.ErrnoException) => {
+			signal.removeEventListener("abort", stop);
+			reject(new LycheeError(err.message, err.code === "ENOENT"));
+		});
 		child.on("close", (code) => {
 			signal.removeEventListener("abort", stop);
 			resolve({ code, errors });
