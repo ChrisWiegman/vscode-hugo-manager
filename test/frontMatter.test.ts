@@ -14,6 +14,8 @@ describe("readFrontMatter", () => {
 		assert.deepStrictEqual(readFrontMatter(yaml("title: A"))?.data, { title: "A" });
 		assert.deepStrictEqual(readFrontMatter(toml("title = \"A\""))?.data, { title: "A" });
 		assert.deepStrictEqual(readFrontMatter("{\n\"title\": \"A\"\n}\nBody")?.data, { title: "A" });
+		assert.deepStrictEqual(readFrontMatter("{\"title\": \"A } B\"}\nBody")?.data, { title: "A } B" });
+		assert.strictEqual(readFrontMatter("{\"title\": \"A\"}\nBody")?.bodyStart, 15);
 		assert.strictEqual(readFrontMatter("# Heading"), undefined);
 		assert.strictEqual(readFrontMatter("{{< shortcode >}}"), undefined);
 	});
@@ -95,6 +97,7 @@ describe("setField in YAML", () => {
 		changes(yaml, ["tags: [A, B, C]"], "tags", ["A", "C"], ["tags: [A, C]"]);
 		changes(yaml, ["tags: [A, B, C]"], "tags", ["A", "B"], ["tags: [A, B]"]);
 		changes(yaml, ["tags: [A, B, C]"], "tags", ["A", "D"], ["tags: [A, D]"]);
+		changes(yaml, ["tags: [A, B, C]"], "tags", ["A", "much-longer-tag"], ["tags: [A, much-longer-tag]"]);
 		changes(yaml, ["tags: [A, B]"], "tags", ["B"], ["tags: [B]"]);
 		changes(yaml, ["tags: [A]"], "tags", [], ["tags: []"]);
 	});
@@ -122,6 +125,8 @@ describe("setField in YAML", () => {
 		changes(yaml, ["d: |", "  One", "  two", "x: 1"], "d", "One\nthree", ["d: |", "  One", "  three", "x: 1"]);
 		changes(yaml, ["d: >-", "  One", "  two", "x: 1"], "d", "One two three", ["d: >-", "  One two three", "x: 1"]);
 		changes(yaml, ["d: >", `  ${"word ".repeat(15).trim()}`, "  end", "x: 1"], "d", `${"word ".repeat(16)}ends`, ["d: >", `  ${"word ".repeat(15).trim()}`, "  word ends", "x: 1"]);
+		changes(yaml, ["d: >", "  One", "  two", "x: 1"], "d", "One\n\nTwo", ["d: >", "  One", "", "", "  Two", "x: 1"]);
+		changes(yaml, ["d: >", "  One", "x: 1"], "d", "One\n  two", ["d: \"One\\n  two\"", "x: 1"]);
 		changes(yaml, ["d: One", "  two", "x: 1"], "d", "Three", ["d: Three", "x: 1"]);
 	});
 
@@ -175,6 +180,7 @@ describe("setField in TOML", () => {
 
 	it("edits lists, including those over several lines", () => {
 		changes(toml, ["tags = [\"A\", \"B\"]"], "tags", ["B", "C"], ["tags = [\"B\", \"C\"]"]);
+		changes(toml, ["tags = [\"A\", \"B\", \"C\"]"], "tags", ["A", "much-longer-tag"], ["tags = [\"A\", \"much-longer-tag\"]"]);
 		changes(toml, ["tags = [", "  \"A\", # first", "  \"B\",", "]"], "tags", ["A", "B", "C"], ["tags = [", "  \"A\", # first", "  \"B\", \"C\",", "]"]);
 		changes(toml, ["tags = []"], "tags", ["A"], ["tags = [\"A\"]"]);
 	});
@@ -192,6 +198,7 @@ describe("setField in TOML", () => {
 		changes(toml, ["cover = { image = \"a.png\", alt = \"\" }"], "cover.image", "b.png", ["cover = { image = \"b.png\", alt = \"\" }"]);
 		changes(toml, ["title = \"A\""], "cover.image", "b.png", ["title = \"A\"", "", "[cover]", "image = \"b.png\""]);
 		changes(toml, ["title = \"A\"", "slug = \"a\""], "slug", undefined, ["title = \"A\""]);
+		assert.strictEqual(setField("+++\n[cover]\n+++\n", ["cover", "image"], "b.png"), "+++\n[cover]\nimage = \"b.png\"\n+++\n");
 	});
 
 	it("isn't confused by brackets, quotes and lists of tables", () => {

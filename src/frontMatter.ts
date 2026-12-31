@@ -67,19 +67,43 @@ export function readFrontMatter(text: string): FrontMatter | undefined {
 }
 
 function readJson(text: string): FrontMatter {
-	const match = /^\}[ \t]*(?:\r?\n|$)/m.exec(text);
-	const end = match ? match.index + 1 : text.length;
+	const open = text.indexOf("{");
+	let depth = 0;
+	let inString = false;
+	let close = -1;
+
+	for (let i = open; i < text.length; i++) {
+		const char = text[i];
+
+		if (inString) {
+			if (char === "\\") {
+				i++;
+			} else if (char === "\"") {
+				inString = false;
+			}
+		} else if (char === "\"") {
+			inString = true;
+		} else if (char === "{") {
+			depth++;
+		} else if (char === "}" && --depth === 0) {
+			close = i;
+			break;
+		}
+	}
+
+	const end = close !== -1 ? close + 1 : text.length;
+	const tail = close !== -1 ? /^[ \t]*(?:\r?\n|$)/.exec(text.slice(end))?.[0].length ?? 0 : 0;
 	const result: FrontMatter = {
 		format: "json",
-		start: 0,
+		start: open,
 		end,
-		bodyStart: match ? match.index + match[0].length : end,
-		endLine: lineOf(text, end),
+		bodyStart: end + tail,
+		endLine: lineOf(text, close !== -1 ? close : end),
 		data: {},
 	};
 
 	try {
-		result.data = JSON.parse(text.slice(0, end).replace(/^\uFEFF/, "")) as Data;
+		result.data = JSON.parse(text.slice(open, end)) as Data;
 	} catch (err) {
 		result.error = { message: err instanceof Error ? err.message : String(err), line: 0 };
 	}
@@ -327,10 +351,8 @@ function editFlowList(source: string, list: Span, spans: Span[], old: (string | 
 		if (isLast) {
 			const previous = spans[i - 1];
 
-			// The added items sit right after the last kept one, so shift past them if they are in between
-			const shift = match.keep[i - 1] ? added.length : 0;
-
-			result = splice(result, previous.end + shift, spans[i].end + shift, "");
+			// Every trailing item sits after the last kept one, where added items were inserted
+			result = splice(result, previous.end + added.length, spans[i].end + added.length, "");
 		} else {
 			result = splice(result, spans[i].start, spans[i + 1].start, "");
 		}
@@ -432,7 +454,9 @@ function editYaml(source: string, path: string[], value: FieldValue | undefined,
 	if (!pair) {
 		if (value === undefined) return source;
 
-		return `${endWithEol(source, eol)}${path[0]}:${eol}  ${yamlEntry(path[1], value, nested(style, "  "), eol)}${eol}`;
+		const key = isPlainSafe(path[0]) ? path[0] : doubleQuote(path[0]);
+
+		return `${endWithEol(source, eol)}${key}:${eol}  ${yamlEntry(path[1], value, nested(style, "  "), eol)}${eol}`;
 	}
 
 	const map = pair.value;
@@ -566,11 +590,13 @@ function editBlockText(source: string, node: Scalar, value: string | number | bo
 	const header = source.slice(start, headerEnd);
 	const indent = /^[ \t]+/m.exec(source.slice(headerEnd, end).replace(/^\r?\n/, ""))?.[0] ?? "  ";
 
-	if (text === "" || /^\s/.test(text) || /\d/.test(header.split("#")[0])) return splice(source, start, end, doubleQuote(text));
+	if (text === "" || /^\s/.test(text) || /\d/.test(header.split("#")[0]) || (node.type === "BLOCK_FOLDED" && /(?:^|\n)[ \t]/.test(text))) return splice(source, start, end, doubleQuote(text));
 
 	const old = source.slice(headerEnd, end).split(/\r?\n/).slice(1);
-	const width = Math.max(WRAP_WIDTH, ...old.map((line) => line.length)) - indent.length;
-	const lines = text.replaceAll("\r\n", "\n").replaceAll("\n", node.type === "BLOCK_FOLDED" ? "\n\n" : "\n").split("\n")
+	const width = Math.max(20, Math.max(WRAP_WIDTH, ...old.map((line) => line.length)) - indent.length);
+	const normalized = text.replaceAll("\r\n", "\n");
+	const expanded = node.type === "BLOCK_FOLDED" ? normalized.replace(/\n+/g, (breaks) => `${breaks}\n`) : normalized;
+	const lines = expanded.split("\n")
 		.flatMap((line) => node.type === "BLOCK_FOLDED" ? wrap(line, width) : [line]);
 
 	return splice(source, headerEnd, end, lines.map((line) => eol + (line ? indent + line : "")).join(""));
@@ -832,19 +858,19 @@ class TomlScanner {
 		if (this.source.startsWith(triple, this.at)) {
 			this.at += 3;
 
-			while (!this.source.startsWith(triple, this.at)) this.at += quote === "\"" && this.source[this.at] === "\\" ? 2 : 1;
+			while (this.at < this.source.length && !this.source.startsWith(triple, this.at)) this.at += quote === "\"" && this.source[this.at] === "\\" ? 2 : 1;
 
 			this.at += 3;
 
 			// Up to 2 more quotes can belong to the text
-			while (this.source[this.at] === quote) this.at++;
+			while (this.at < this.source.length && this.source[this.at] === quote) this.at++;
 
 			return;
 		}
 
 		this.at++;
 
-		while (this.source[this.at] !== quote) this.at += quote === "\"" && this.source[this.at] === "\\" ? 2 : 1;
+		while (this.at < this.source.length && this.source[this.at] !== quote) this.at += quote === "\"" && this.source[this.at] === "\\" ? 2 : 1;
 
 		this.at++;
 	}
@@ -938,9 +964,13 @@ function addTomlField(source: string, scanner: TomlScanner, path: string[], valu
 		const text = source.slice(table.bodyStart, table.end);
 		const at = table.bodyStart + text.trimEnd().length;
 
-		return text.trim() === ""
-			? splice(endWithEol(source, eol), table.bodyStart, table.bodyStart, entry)
-			: splice(source, at, at, eol + entry.trimEnd());
+		if (text.trim() === "") {
+			const prefix = table.bodyStart === source.length && !source.endsWith("\n") ? eol : "";
+
+			return splice(source, table.bodyStart, table.bodyStart, prefix + entry);
+		}
+
+		return splice(source, at, at, eol + entry.trimEnd());
 	}
 
 	if (scanner.fields.some((field) => field.path[0] === path[0])) {
