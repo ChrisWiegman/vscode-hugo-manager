@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: Dropping or pasting multiple images that share a file name from different folders now imports all of them
+time: 2026-12-30T18:35:59.339777-06:00

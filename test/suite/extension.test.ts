@@ -848,4 +848,32 @@ process.exitCode = 2;
 		fs.rmSync(page);
 		await api.sites.current!.refresh();
 	});
+
+	test("imports 2 dropped images with the same file name from different folders", async () => {
+		const { file } = api.sites.current!.pages.find((item) => item.title === "Post 1")!;
+		const editor = await vscode.window.showTextDocument(vscode.Uri.file(file));
+		const dirOne = path.join(root, "..", "drop-one");
+		const dirTwo = path.join(root, "..", "drop-two");
+
+		fs.mkdirSync(dirOne, { recursive: true });
+		fs.mkdirSync(dirTwo, { recursive: true });
+		fs.writeFileSync(path.join(dirOne, "photo.png"), "first");
+		fs.writeFileSync(path.join(dirTwo, "photo.png"), "second");
+
+		try {
+			const data = new vscode.DataTransfer();
+			const uris = [vscode.Uri.file(path.join(dirOne, "photo.png")).toString(), vscode.Uri.file(path.join(dirTwo, "photo.png")).toString()].join("\n");
+
+			data.set("text/uri-list", new vscode.DataTransferItem(uris));
+
+			const end = editor.document.positionAt(editor.document.getText().length);
+			const [edit] = (await api.imagePaste.provideDocumentPasteEdits(editor.document, [new vscode.Range(end, end)], data, {} as vscode.DocumentPasteEditContext, new vscode.CancellationTokenSource().token))!;
+			const { value } = edit.insertText as vscode.SnippetString;
+
+			assert.match(value, /photo\.png\)\n\n!\[\$2\]\(\/.*photo-1\.png\)$/);
+		} finally {
+			fs.rmSync(dirOne, { recursive: true, force: true });
+			fs.rmSync(dirTwo, { recursive: true, force: true });
+		}
+	});
 });

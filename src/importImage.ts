@@ -92,7 +92,7 @@ async function imagesIn(data: vscode.DataTransfer): Promise<NewImage[]> {
 		const uri = vscode.Uri.parse(line.trim());
 		const contents = uri.scheme === "file" && IMAGE_FILE.test(uri.path) ? await fs.promises.readFile(uri.fsPath).catch(() => undefined) : undefined;
 
-		if (contents) found.set(path.basename(uri.fsPath), { name: path.basename(uri.fsPath), contents });
+		if (contents) found.set(uri.fsPath, { name: path.basename(uri.fsPath), contents });
 	}
 
 	if (found.size > 0) return [...found.values()];
