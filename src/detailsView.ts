@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { AddressChange, Addresses } from "./addresses";
-import { dateIn, dayIn, formatLike, longDay, namedDay, timeIn } from "./dates";
+import { dateIn, dayIn, formatLike, longDay, namedDay, readDate, timeIn } from "./dates";
 import { insertLink } from "./findPage";
 import { FrontMatterFold } from "./fold";
 import { Data, DateText, FieldValue, FrontMatter, getField, readFrontMatter, setField, toList } from "./frontMatter";
@@ -636,7 +636,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				case "list": return { ...base, value: toList(value) };
 				case "image": return { ...base, value: field.multiple ? toList(value) : toList(value)[0] ?? "", suggestions: images };
 				case "boolean": return { ...base, value: value === true };
-				case "date": return { ...base, ...dateInput(value, store.zone) };
+				case "date": return { ...base, ...dateInput(value, store.zone, store.config?.timeZone) };
 				case "readonly": return { ...base, value: value === undefined ? "" : JSON.stringify(value) };
 				default: return { ...base, value: value === null || value === undefined ? "" : String(value) };
 			}
@@ -692,14 +692,14 @@ function likeOthers(store: SiteStore, file: string, field: Field, imagePath: str
 	return imagePath.startsWith("/") && others.length > 0 && withSlash < others.length / 2 ? imagePath.slice(1) : imagePath;
 }
 
-function dateInput(value: unknown, zone: string): { value: string; withTime: boolean } {
+function dateInput(value: unknown, zone: string, siteZone?: string): { value: string; withTime: boolean } {
 	const text = typeof value === "string" ? value : "";
 
 	if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return { value: text, withTime: false };
 
-	const date = new Date(text);
+	const date = text ? readDate(text, siteZone) : undefined;
 
-	if (!text || Number.isNaN(date.getTime())) return { value: "", withTime: true };
+	if (!date) return { value: "", withTime: true };
 
 	return { value: `${dayIn(date, zone)}T${timeIn(date, zone)}`, withTime: true };
 }

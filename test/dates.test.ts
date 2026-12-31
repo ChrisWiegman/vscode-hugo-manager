@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { addDays, clockProblem, dateIn, dayIn, formatLike, isDay, longDay, namedDay, offsetAt, timeIn } from "../src/dates";
+import { addDays, clockProblem, dateIn, dayIn, formatLike, isDay, longDay, namedDay, offsetAt, readDate, timeIn } from "../src/dates";
 
 const CHICAGO = "America/Chicago";
 
@@ -53,6 +53,13 @@ describe("days", () => {
 		assert.ok(isDay("2028-02-29"));
 		assert.ok(!isDay("2027-02-29"));
 		assert.ok(!isDay("soon"));
+	});
+
+	it("reads a date without an offset in the time zone of the site", () => {
+		assert.strictEqual(readDate("2026-01-05T08:00:00")?.toISOString(), "2026-01-05T08:00:00.000Z");
+		assert.strictEqual(readDate("2026-01-05 08:00", CHICAGO)?.toISOString(), "2026-01-05T14:00:00.000Z");
+		assert.strictEqual(readDate("2026-01-05T08:00:00-05:00", CHICAGO)?.toISOString(), "2026-01-05T13:00:00.000Z");
+		assert.strictEqual(readDate("soon"), undefined);
 	});
 
 	it("notices times a clock change skips or repeats", () => {

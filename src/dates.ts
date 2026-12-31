@@ -26,6 +26,14 @@ function partsIn(date: Date, zone: string): number[] {
 	return ["year", "month", "day", "hour", "minute", "second"].map((type) => Number(parts.find((part) => part.type === type)?.value));
 }
 
+/** Reads a date as it is written in a file. Hugo takes one without an offset to be in the time zone of the site. */
+export function readDate(text: string, siteZone = "UTC"): Date | undefined {
+	const [, day, time] = /^(\d{4}-\d{2}-\d{2})[Tt ]+(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?$/.exec(text) ?? [];
+	const date = day && time ? dateIn(day, time, siteZone) : new Date(text);
+
+	return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 /** Minutes the zone is ahead of UTC at that moment. */
 export function offsetAt(date: Date, zone: string): number {
 	const [year, month, day, hour, minute, second] = partsIn(date, zone);

@@ -933,6 +933,13 @@ process.exitCode = 2;
 		await panel().receive({ type: "edit", file: page, id: "weight", value: "-5", edit: 3 });
 		assert.match(document.getText(), /^weight: -5$/m);
 
+		// Hugo reads a date without an offset in the time zone of the site, which is UTC here
+		const shown = (await api.details.describe()).fields.find((field) => field.id === "updated")!.value as string;
+
+		assert.strictEqual(dateIn(shown.slice(0, 10), shown.slice(11), api.sites.current!.zone).toISOString(), "2026-01-05T08:00:00.000Z");
+		await panel().receive({ type: "edit", file: page, id: "updated", value: shown, edit: 4 });
+		assert.match(document.getText(), /^updated: 2026-01-05T08:00:00$/m);
+
 		await vscode.commands.executeCommand("workbench.action.files.revert");
 		fs.rmSync(page);
 		await api.sites.current!.refresh();
