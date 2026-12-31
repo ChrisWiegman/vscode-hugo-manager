@@ -1,3 +1,0 @@
-kind: Security Fixes
-body: Image resolution now stays inside the site folder and properly handles encoded characters when checking or renaming images
-time: 2026-12-30T18:35:38.145622-06:00

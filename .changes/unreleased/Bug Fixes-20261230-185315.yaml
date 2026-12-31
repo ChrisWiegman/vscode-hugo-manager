@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Required fields that hold a group, such as cover, no longer count as empty when they are filled in
-time: 2026-12-30T18:53:15.65314-06:00

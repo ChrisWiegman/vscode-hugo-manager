@@ -1,3 +1,0 @@
-kind: Chores
-body: Excluded .vsix files from .vscodeignore so direct vsce package runs stay clean
-time: 2026-12-30T18:37:00.479237-06:00

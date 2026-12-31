@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Removed workspace folders are cleaned up, internal links with queries or fragments are skipped in external link checks and renaming terms explains when none exist or a page fails
-time: 2026-12-30T18:36:51.330998-06:00

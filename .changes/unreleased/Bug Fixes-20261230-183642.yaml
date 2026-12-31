@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Fixed a race that could start duplicate preview servers, prevented invalid scaling while the preview is hidden and left HEAD responses empty in the preview proxy
-time: 2026-12-30T18:36:42.292643-06:00

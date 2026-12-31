@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Dates without a time zone show the right time in the Details panel, and stay the same when saved
-time: 2026-12-30T18:53:21.936943-06:00

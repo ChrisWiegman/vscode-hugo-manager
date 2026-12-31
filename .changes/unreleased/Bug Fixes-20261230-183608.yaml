@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Publishing and reverting from the Command Palette now handle drafts, published pages, percent-encoded URLs and Windows paths safely
-time: 2026-12-30T18:36:08.821333-06:00

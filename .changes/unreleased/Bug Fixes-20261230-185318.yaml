@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Tags that are numbers, such as 2026, no longer stop you from adding or removing other tags
-time: 2026-12-30T18:53:18.15249-06:00
