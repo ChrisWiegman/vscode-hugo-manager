@@ -65,6 +65,17 @@ describe("replaceLinks", () => {
 		);
 	});
 
+	it("follows a file that was renamed", () => {
+		const rename = (body: string, from: string, to: string) => replaceLinks(body, `content/drafts/${from}`, `content/drafts/${to}`);
+
+		assert.strictEqual(
+			rename("{{< ref \"old\" >}} {{< relref \"/drafts/old.md#a\" >}} [a](../drafts/old.md?b) [b](old.md)", "old.md", "new.md"),
+			"{{< ref \"new\" >}} {{< relref \"/drafts/new.md#a\" >}} [a](../drafts/new.md?b) [b](new.md)",
+		);
+		assert.strictEqual(rename("{{< ref \"drafts/old\" >}} [a](/drafts/old/index.md)", "old/index.md", "new/index.md"), "{{< ref \"drafts/new\" >}} [a](/drafts/new/index.md)");
+		assert.strictEqual(rename("{{< ref \"posts/old\" >}} [a](/drafts/old/) [b](https://other.com/old.md) [c](older.md) `[d](old.md)`", "old.md", "new.md"), undefined);
+	});
+
 	it("leaves everything else alone", () => {
 		assert.strictEqual(replace("`[a](/2027/01/old/)` ![i](/2027/01/old/) [b](/2027/01/older/) [c](https://other.com/2027/01/old/) {{< ref \"old.md\" >}}"), undefined);
 	});

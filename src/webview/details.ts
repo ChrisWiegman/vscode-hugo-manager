@@ -619,7 +619,7 @@ function render(): void {
 	);
 	renderCard(card, Boolean(isNewCard));
 
-	const nextShape = JSON.stringify([page?.file, error !== undefined, state.fields.map((field) => [field.id, field.kind, field.multiple, field.more, field.withTime])]);
+	const nextShape = JSON.stringify([page?.key, error !== undefined, state.fields.map((field) => [field.id, field.kind, field.multiple, field.more, field.withTime])]);
 
 	if (nextShape !== shape) {
 		// A different page or set of fields. What was being typed belongs to the old one, so send it first
@@ -628,7 +628,7 @@ function render(): void {
 		const focused = [...fields].find(([, field]) => field.element.contains(document.activeElement))?.[0];
 
 		shape = nextShape;
-		fields = new Map(state.fields.map((field) => [field.id, makeField(field, page?.file ?? "")]));
+		fields = new Map(state.fields.map((field) => [field.id, makeField(field, page?.key ?? "")]));
 
 		const extra = state.fields.filter((field) => field.more);
 

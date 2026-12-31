@@ -50,7 +50,7 @@ export function errorText(err: unknown): string {
 }
 
 /** Where a file is after files or the folders around it were moved. */
-export function movedTo(file: string, { files }: vscode.FileRenameEvent): string {
+export function movedTo(file: string, { files }: Pick<vscode.FileRenameEvent, "files">): string {
 	const move = files.find(({ oldUri }) => file === oldUri.fsPath || file.startsWith(oldUri.fsPath + path.sep));
 
 	return move ? move.newUri.fsPath + file.slice(move.oldUri.fsPath.length) : file;

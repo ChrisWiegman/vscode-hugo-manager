@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as vscode from "vscode";
 import { AddressChange, Addresses } from "./addresses";
 import { dateIn, dayIn, formatLike, longDay, namedDay, readDate, timeIn } from "./dates";
@@ -42,6 +43,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private live?: { file: string; checking: boolean; time?: Date; rows: Awaited<ReturnType<typeof checkLive>> };
 	/** Words each page had when it was opened. */
 	private readonly wordsBefore = new Map<string, number>();
+	/** Where pages that got another name are now, by the key the panel has for them. */
+	private readonly moved = new Map<string, string>();
 	/** Counts like the status bar does, when Markdown Word Count is there to ask. */
 	private countWords?: (markdown: string) => number;
 	private imagePaths?: { store: SiteStore; pages: unknown; bundle?: string; paths: Promise<string[]> };
@@ -70,7 +73,12 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				if (document.uri.fsPath === this.file) this.refresh();
 			}),
 			vscode.workspace.onDidCloseTextDocument((document) => this.wordsBefore.delete(document.uri.fsPath)),
+			vscode.workspace.onWillRenameFiles((event) => {
+				for (const [file, words] of [...this.wordsBefore]) this.wordsBefore.set(movedTo(file, event), words);
+			}),
 			vscode.workspace.onDidRenameFiles((event) => {
+				this.followMove(event);
+
 				// The old tab can be gone before the move is announced
 				const last = this.file ?? this.lastFile;
 				const moved = last && movedTo(last, event);
@@ -107,6 +115,39 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		} catch (err) {
 			this.log.warn(errorText(err));
 		}
+	}
+
+	/** Someone can be typing in the panel while the file gets another name. */
+	private followMove(event: vscode.FileRenameEvent): void {
+		for (const [key, file] of this.moved) this.moved.set(key, movedTo(file, event));
+
+		for (const { oldUri, newUri } of event.files) {
+			if (!this.moved.has(oldUri.fsPath)) this.moved.set(oldUri.fsPath, newUri.fsPath);
+		}
+
+		// A bundle moves as a folder, but the panel is about the page in it
+		const last = this.file ?? this.lastFile;
+
+		if (last && movedTo(last, event) !== last && !this.moved.has(last)) this.moved.set(last, movedTo(last, event));
+	}
+
+	private keyOf(file: string): string {
+		const known = [...this.moved].find(([, now]) => now === file)?.[0];
+
+		if (known !== undefined) return known;
+
+		if (!this.moved.has(file)) return file;
+
+		// Another page had this path before, and edits to it can still be on their way
+		const key = `${file}#${this.moved.size}`;
+
+		this.moved.set(key, file);
+
+		return key;
+	}
+
+	private fileOf(key: string): string {
+		return this.moved.get(key) ?? key;
 	}
 
 	/** The page the panel is about. */
@@ -166,7 +207,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		await this.edits;
 		await this.show();
-		await this.publisher.start(store, target.fsPath, mode, day);
+		// Saving can have given the draft another name in the meantime
+		await this.publisher.start(store, fs.existsSync(target.fsPath) ? target.fsPath : this.fileOf(target.fsPath), mode, day);
 	}
 
 	private follow(): void {
@@ -198,7 +240,10 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	private refresh(): void {
 		clearTimeout(this.refreshTimer);
-		this.refreshTimer = setTimeout(() => void this.push(), REFRESH_DELAY_MS);
+		this.refreshTimer = setTimeout(() => {
+			// The file can move while it's read, which brings another refresh
+			this.push().catch((err: unknown) => this.log.debug(errorText(err)));
+		}, REFRESH_DELAY_MS);
 	}
 
 	private post(message: ToDetails): void {
@@ -233,7 +278,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		if (message.type === "edit") {
 			// Edits meant for the page that was open before still go to that page, even after leaving content
-			await this.queue(() => this.edit(message.file, message.id, message.value));
+			await this.queue(() => this.edit(this.fileOf(message.file), message.id, message.value));
 
 			this.lastEdit = Math.max(this.lastEdit, message.edit);
 
@@ -247,12 +292,13 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		switch (message.type) {
 			case "action":
 				await this.edits;
-				await this.act(store, file, message.id);
+				await this.act(store, this.file ?? file, message.id);
 				break;
 			case "body": {
 				await this.edits;
 
-				const editor = await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: columnOf(file) });
+				const now = this.file ?? file;
+				const editor = await vscode.window.showTextDocument(vscode.Uri.file(now), { viewColumn: columnOf(now) });
 
 				this.fold.moveToBody(editor);
 				break;
@@ -314,7 +360,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	}
 
 	/** Runs edits one after the other. One that fails must not stop those after it. */
-	private queue(edit: () => Promise<void>): Promise<void> {
+	queue(edit: () => Promise<void>): Promise<void> {
 		const done = this.edits.then(edit);
 
 		this.edits = done.catch(() => undefined);
@@ -504,6 +550,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		const isSeen = this.live?.file === file && this.live.rows.some((row) => row.label === "Page" && row.state === "ok");
 		const state: Omit<DetailsState, "edit"> = {
 			page: {
+				key: this.keyOf(file),
 				file,
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,

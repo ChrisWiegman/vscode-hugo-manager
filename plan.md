@@ -332,7 +332,14 @@ There are 7 settings, and all are optional: `hugoPath`, `frontMatter.fold`, `sch
 
 ### New pages
 
-**New Post asks nothing on a site with a drafts folder.** The file gets a timestamp name, as `hugo-tools` does today, and its real name comes from the title when it's published.
+**New Post asks nothing on a site with a drafts folder.** The file gets a timestamp name, as `hugo-tools` does today, and its final path comes from the title when it's published.
+
+**Until then, a draft is named after its title,** so tabs say which one is which. This happens when it's saved, or 2 seconds after VS Code saves by itself, and only in a drafts folder:
+
+- **The name follows the title** until someone picks another name. It never replaces another file, and gets `-2` instead.
+- **Links, pins and the panel follow.** So does the version online, which goes when the draft is next sent.
+- **It waits** while a page that links to the draft has other changes, as those would be sent along.
+- **Translations keep their name,** as Hugo matches them by it.
 
 1. Create the draft with `hugo new content`, so Hugo picks the archetype.
 2. Open it with Details showing and the cursor in the title. **Enter** jumps to the body.
@@ -504,6 +511,7 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 | `detailsView` | Details panel in the secondary sidebar (a webview) | Yes |
 | `planView` | The Publishing view | Yes |
 | `publisher` | The confirmation, and undoing what fails | Yes |
+| `draftNames` | Name drafts after their title when they're saved | Yes |
 | `importImage` | Paste, drop and pick images | Yes |
 | `changeImage` | Rename and replace images | Yes |
 | `api` | Pages other extensions can read | Yes |

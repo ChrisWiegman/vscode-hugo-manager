@@ -11,7 +11,7 @@ import { bundleDir, imageReferences, isExternal, resolveImage } from "./images";
 import { replaceLinks } from "./links";
 import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
-import { Check, checkPage, draftText, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
+import { Check, checkPage, draftText, movedPath, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, slugify, titledDraftPath, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, checkBranch, committedText, Remote, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
@@ -39,6 +39,7 @@ interface Plan {
 
 interface LinkChange {
 	page: SitePage;
+	/** An address, or the path of a file for links that name it. */
 	from: string;
 	to: string;
 	/** Whether the page goes along. One the site doesn't link from yet only changes here. */
@@ -48,7 +49,7 @@ interface LinkChange {
 /** A page whose link was updated for another page, for as long as the site doesn't know. */
 interface PendingLink {
 	source: string;
-	/** Address the link has on the site. */
+	/** Address or file the link leads to on the site. */
 	from: string;
 	/** Of the text after the link was updated, to notice other edits. */
 	hash: string;
@@ -104,6 +105,8 @@ export class Publisher implements vscode.Disposable {
 	private plan?: Plan;
 	private calculations = 0;
 	private diffs = 0;
+	/** Titles that drafts are named after and the address that came with it, by file. The site only knows what was saved last. */
+	private readonly draftTitles = new Map<string, { title: string; url?: string }>();
 	/** Both sides of the differences that are open, by address. */
 	private readonly diffTexts = new Map<string, string>();
 	private readonly disposables: vscode.Disposable[];
@@ -123,6 +126,111 @@ export class Publisher implements vscode.Disposable {
 	dispose(): void {
 		vscode.Disposable.from(...this.disposables).dispose();
 		this.changed.dispose();
+	}
+
+	/** Remembers the title a draft had, for when it's saved with another one. Call this before the site is read again. */
+	noteTitle(store: SiteStore, file: string): void {
+		const page = store.pageFor(file);
+		const known = this.draftTitles.get(file);
+
+		if (page && (!known || known.title === page.title)) this.draftTitles.set(file, { title: page.title, url: page.url });
+	}
+
+	/** The next save can come before the site is read again. */
+	private followTitle(store: SiteStore, file: string, to: string, title: string, url?: string): void {
+		this.draftTitles.delete(file);
+		this.draftTitles.set(path.join(store.root, to), { title, url });
+	}
+
+	/** Names a saved draft after its title. Pages outside a drafts folder and names that someone picked stay as they are. */
+	async nameDraft(store: SiteStore, file: string): Promise<void> {
+		// An open confirmation shows the path, and saving a draft online names it too
+		if (this.plan?.file === file || !store.config || !fs.existsSync(file) || !draftFolderOf(store.sourceOf(file), store.types)) return;
+
+		// The links to a page are only known once the site was read with it
+		if (!store.pageFor(file)) await store.refresh();
+
+		const document = await vscode.workspace.openTextDocument(file);
+
+		// Saving comes back here
+		if (document.isDirty) return;
+
+		const source = store.sourceOf(file);
+		const pending = await this.pendingLinks(store, source);
+		const { to, links, url } = await this.nameFor(store, file, document.getText(), pending);
+
+		// It can have been changed, or a confirmation opened, in the meantime
+		if (to === source || document.isDirty || this.cardFor(file)) return;
+
+		const title = String(getField(readFrontMatter(document.getText())?.data ?? {}, ["title"]) ?? "");
+		const updated: LinkChange[] = [];
+		const before = this.moves(store);
+		const steps: Step[] = links.map((link) => linkStep(link, store.config!, () => updated.push(link)));
+
+		// Right after the move, so the draft never looks like it isn't online
+		if (store.remote) {
+			steps.unshift({
+				run: () => this.rememberMove(store, source, to),
+				undo: async () => this.state.update(`${MOVED_KEY}:${store.root}`, before),
+			});
+		}
+
+		await changePage(new EditorHost(store, file), source, to, (text) => text, steps);
+		this.followTitle(store, file, to, title, url);
+
+		if (store.remote) {
+			await this.rememberLinks(store, { source, to, pending }, updated.filter((link) => link.sends));
+		}
+
+		void store.refresh();
+	}
+
+	/** The path that fits the title of a draft, and the links that have to change with it. */
+	private async nameFor(store: SiteStore, file: string, text: string, pending: PendingLink[]): Promise<{ to: string; links: LinkChange[]; url?: string }> {
+		const source = store.sourceOf(file);
+		const page = store.pageFor(file);
+		const matter = readFrontMatter(text);
+		const data = matter?.data ?? {};
+		const stay = { to: source, links: [] };
+
+		if (matter?.error || (getField(data, ["draft"]) ?? page?.status === "draft") !== true) return stay;
+
+		this.noteTitle(store, file);
+
+		const title = String(getField(data, ["title"]) ?? "");
+		const names = await fs.promises.readdir(path.join(store.root, path.posix.dirname(movedPath(source))));
+		const before = this.draftTitles.get(file);
+		const to = titledDraftPath(source, store.types, title, before?.title ?? "", names);
+
+		if (to === source) {
+			// From here on the name follows this title
+			if (path.posix.basename(movedPath(source), path.posix.extname(source)) === slugify(title)) this.draftTitles.set(file, { title, url: before?.url });
+
+			return stay;
+		}
+
+		const linking = new Set(page && store.links.linksTo(page).map((item) => item.page));
+		const links: LinkChange[] = [...linking]
+			.filter((other) => replaceLinks(other.body, source, to, other, store.config) !== undefined)
+			.map((other) => ({ page: other, from: source, to, sends: true }));
+		const old = before?.url;
+		const oldName = old?.split("/").filter(Boolean).pop()?.toLowerCase();
+		// Hugo can have read the new title already, so links to the old address may not lead anywhere now
+		const byAddress = !old || !oldName ? [] : store.pages.filter((other) => other.file !== file
+			&& (oldName.includes("%") || other.body.includes("%") || other.body.toLowerCase().includes(oldName))
+			&& replaceLinks(other.body, old, old, other, store.config) !== undefined);
+		let url: string | undefined;
+
+		if (old && byAddress.length > 0) {
+			url = (await predictPage(hugoPath(), store.root, store.config!, to, text))?.url;
+
+			if (url && !sameUrl(old, url)) {
+				for (const other of byAddress) links.push({ page: other, from: old, to: url, sends: true });
+			}
+		}
+
+		// The new name can wait until other work in a page that has to go along is sent
+		return (await this.unfinishedLinks(store, links, pending)).size > 0 ? stay : { to, links, url };
 	}
 
 	cardFor(file: string): CardState | undefined {
@@ -329,6 +437,13 @@ export class Publisher implements vscode.Disposable {
 		const links: LinkChange[] = [];
 		const pending = await this.pendingLinks(store, source);
 
+		if (mode === "save") {
+			const named = await this.nameFor(store, file, text, pending);
+
+			({ to } = named);
+			links.push(...named.links);
+		}
+
 		if ((mode === "schedule" || mode === "publish") && page?.status === "scheduled" && page.url && address?.url && !sameUrl(page.url, address.url)) {
 			for (const other of store.pages) {
 				if (other.file !== file && replaceLinks(other.body, page.url, address.url, other, config) !== undefined) links.push({ page: other, from: page.url, to: address.url, sends: true });
@@ -393,7 +508,7 @@ export class Publisher implements vscode.Disposable {
 	}
 
 	/** Where a page was before it moved, for as long as the site doesn't know about the move. */
-	private movedFrom(store: SiteStore, source: string): string[] {
+	movedFrom(store: SiteStore, source: string): string[] {
 		return this.moves(store)[source] ?? [];
 	}
 
@@ -536,7 +651,7 @@ export class Publisher implements vscode.Disposable {
 	}
 
 	/** Remembers which pages have to be sent along, as that can happen much later or fail the first time. */
-	private async rememberLinks(store: SiteStore, result: Result, updated: LinkChange[]): Promise<void> {
+	private async rememberLinks(store: SiteStore, result: Pick<Result, "source" | "to" | "pending">, updated: LinkChange[]): Promise<void> {
 		const others = this.allLinksExcept(store, result.source);
 		const links = new Map(result.pending.map((link) => [link.source, link]));
 
@@ -671,6 +786,8 @@ export class Publisher implements vscode.Disposable {
 			}
 
 			// Sending can come much later, and the old file has to go from the site then too
+			if (result.to !== result.source) this.followTitle(store, file, result.to, result.title, result.address?.url);
+
 			if (result.to !== result.source && store.remote) await this.rememberMove(store, result.source, result.to);
 
 			if (store.remote) await this.rememberLinks(store, result, updated.filter((link) => link.sends));
@@ -776,11 +893,6 @@ function linksTo(text: string | undefined, url: string, store: SiteStore, file: 
 
 async function hashOf(file: string): Promise<string> {
 	return createHash("sha256").update(await fs.promises.readFile(file)).digest("hex");
-}
-
-/** The part of a page that moves, which is the whole folder for a bundle. */
-function movedPath(source: string): string {
-	return isBundleFile(source) ? path.posix.dirname(source) : source;
 }
 
 function draftPath(source: string, type: ContentType, oldDay?: string): string {

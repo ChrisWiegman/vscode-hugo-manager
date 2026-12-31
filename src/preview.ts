@@ -12,7 +12,7 @@ import { previewText, publishedPath } from "./publish";
 import { hugoEnv, HugoError, hugoMessage, Page, withoutColor } from "./site";
 import { activeFile, hugoPath, SiteManager, SiteStore } from "./siteStore";
 import { draftFolderOf } from "./types";
-import { errorText, webviewHtml } from "./ui";
+import { errorText, movedTo, webviewHtml } from "./ui";
 
 const TYPING_DELAY_MS = 250;
 const SCROLL_DELAY_MS = 40;
@@ -192,6 +192,14 @@ export class Preview implements vscode.Disposable {
 			vscode.workspace.onDidCloseTextDocument((document) => this.forget(document.uri.fsPath)),
 			vscode.workspace.onDidRenameFiles(({ files }) => {
 				for (const { oldUri } of files) this.forget(oldUri.fsPath);
+
+				const moved = this.file && movedTo(this.file, { files });
+
+				// The active tab says nothing while the preview itself has the focus
+				if (moved !== this.file) {
+					this.file = moved;
+					this.update(0);
+				}
 			}),
 		);
 	}

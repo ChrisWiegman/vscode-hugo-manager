@@ -45,6 +45,56 @@ export function publishedPath(source: string, type: ContentType, types: ContentT
 	return `${type.folder}/${fillTemplate(type.pattern.template, day, ownName(source, type, oldDay))}${suffix}`;
 }
 
+/** Names New Post and hugo-draft give a draft before it has a title. */
+const PLACEHOLDER = /^\d{8}-\d{6}$/;
+/** Leaves room for an extension in the 255 bytes a file name can have. */
+const MAX_NAME_BYTES = 200;
+
+/** The part of a page that has its name, which is the folder for a bundle. */
+export function movedPath(source: string): string {
+	return isBundleFile(source) ? path.posix.dirname(source) : source;
+}
+
+/**
+ * Where a draft in a drafts folder goes to be named after its title, or where it is now when its name
+ * should stay. A name follows the title until someone picks another one.
+ *
+ * @param before The title the draft had until now.
+ * @param names Everything in the folder that holds the draft.
+ */
+export function titledDraftPath(source: string, types: ContentType[], title: string, before: string, names: string[]): string {
+	const mode = draftFolderOf(source, types)?.draftMode;
+	const current = movedPath(source);
+
+	if (mode?.kind !== "folder" || !current.startsWith(`${mode.folder}/`)) return source;
+
+	const isBundle = isBundleFile(source);
+	const extension = isBundle ? "" : path.posix.extname(source);
+	const file = path.posix.basename(current);
+	const name = file.slice(0, file.length - extension.length);
+	const slug = slugify(title);
+	const old = slugify(before);
+	const has = (wanted: string): boolean => names.some((item) => `${item.normalize("NFC").toLowerCase()}.`.startsWith(`${wanted}.`));
+
+	// "index" would turn the whole folder into 1 page
+	if (!title.trim() || slug === "untitled" || slug === "index" || Buffer.byteLength(slug) > MAX_NAME_BYTES) return source;
+
+	// Translations belong together by name, and other pages in a bundle are found by theirs
+	if (languageOf(source) || (!isBundle && names.some((item) => item !== file && (item.startsWith(`${name}.`) || /^index\./i.test(item))))) return source;
+
+	if (!PLACEHOLDER.test(name)) {
+		const isOwn = name !== old && !(name.startsWith(`${old}-`) && /^\d+$/.test(name.slice(old.length + 1)));
+
+		if (isOwn || slug === old) return source;
+	}
+
+	let next = slug;
+
+	for (let i = 2; next !== name && has(next); i++) next = `${slug}-${i}`;
+
+	return `${path.posix.dirname(current)}/${next}${isBundle ? `/${path.posix.basename(source)}` : extension}`;
+}
+
 /** The name of a page without the date in its path, which can be older than the one in its front matter. */
 export function ownName(source: string, type: ContentType, oldDay?: string): string {
 	const relative = source.slice(type.folder.length + 1);

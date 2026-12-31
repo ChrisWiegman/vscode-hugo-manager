@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { dateIn, formatLike, isDay } from "../src/dates";
 import { getField, readFrontMatter, toList } from "../src/frontMatter";
-import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, slugify, todayText } from "../src/publish";
+import { checkPage, defaultTime, draftText, findRhythm, newPath, nextFreeDay, plannedDays, previewText, publishedPath, publishText, slugify, titledDraftPath, todayText } from "../src/publish";
 import { replaceLinks } from "../src/links";
 import { detectTypes } from "../src/types";
 import { makeConfig, makePage, NOW, post, tempDir, write } from "./helpers";
@@ -106,6 +106,50 @@ describe("previewText", () => {
 		assert.strictEqual(preview(dated), dated);
 		assert.strictEqual(preview(undated, typeOf(undated)), undated);
 		assert.strictEqual(preview("{\"title\": \"B\"}\n"), "{\"title\": \"B\"}\n");
+	});
+});
+
+describe("titledDraftPath", () => {
+	const root = tempDir();
+
+	write(root, { "content/drafts/.gitkeep": "" });
+
+	const types = detectTypes(root, makeConfig(root), [post("content/posts/2026/08-14-a.md", "A", "2026-08-14")]);
+	const stamp = "20261221-160444";
+	const nameOf = (file: string, title: string, before = "", others: string[] = []) => titledDraftPath(`content/drafts/${file}`, types, title, before, [file.split("/")[0], ...others]).replace("content/drafts/", "");
+
+	it("replaces a timestamp and follows the title from then on", () => {
+		assert.strictEqual(nameOf(`${stamp}.md`, "Rethinking Personal Bookkeeping"), "rethinking-personal-bookkeeping.md");
+		assert.strictEqual(nameOf("old.md", "New", "Old"), "new.md");
+		assert.strictEqual(nameOf("old-2.md", "New", "Old"), "new.md");
+		assert.strictEqual(nameOf(`${stamp}/index.md`, "New"), "new/index.md");
+		assert.strictEqual(nameOf(`ideas/${stamp}.md`, "New"), "ideas/new.md");
+	});
+
+	it("keeps a name that someone picked, or that already fits", () => {
+		assert.strictEqual(nameOf("mine.md", "New", "Old"), "mine.md");
+		assert.strictEqual(nameOf("old-idea.md", "New", "Old"), "old-idea.md");
+		assert.strictEqual(nameOf("old-2.md", "Old", "Old"), "old-2.md");
+		assert.strictEqual(nameOf("new.md", "New", "Old"), "new.md");
+	});
+
+	it("never takes a name that is in use", () => {
+		assert.strictEqual(nameOf(`${stamp}.md`, "New", "", ["New.md", "new-2"]), "new-3.md");
+		assert.strictEqual(nameOf(`${stamp}.md`, "New", "", ["new.de.md", "newer.md"]), "new-2.md");
+		// Its own name is the first free one
+		assert.strictEqual(nameOf("top-2.md", "Top", "Top 2", ["top.md"]), "top-2.md");
+	});
+
+	it("leaves pages alone that a name means more for", () => {
+		assert.strictEqual(nameOf(`${stamp}.md`, " "), `${stamp}.md`);
+		assert.strictEqual(nameOf(`${stamp}.md`, "Index"), `${stamp}.md`);
+		assert.strictEqual(nameOf(`${stamp}.md`, "🎉"), `${stamp}.md`);
+		assert.strictEqual(nameOf(`${stamp}.md`, "long ".repeat(60)), `${stamp}.md`);
+		assert.strictEqual(nameOf(`${stamp}.de.md`, "Neu"), `${stamp}.de.md`);
+		assert.strictEqual(nameOf(`${stamp}.md`, "New", "", [`${stamp}.de.md`]), `${stamp}.md`);
+		assert.strictEqual(nameOf("index.md", "New"), "index.md");
+		assert.strictEqual(nameOf("notes.md", "New", "Notes", ["index.md"]), "notes.md");
+		assert.strictEqual(titledDraftPath(`content/posts/${stamp}.md`, types, "New", "", []), `content/posts/${stamp}.md`);
 	});
 });
 

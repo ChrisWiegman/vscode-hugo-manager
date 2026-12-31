@@ -61,6 +61,8 @@ export interface CardState {
 }
 
 export interface PageState {
+	/** Stays the same when the file gets another name, so the form can too. */
+	key: string;
 	file: string;
 	type: string;
 	status: "draft" | "scheduled" | "published" | "expired" | "none";
@@ -107,7 +109,7 @@ export type ToDetails =
 
 export type FromDetails =
 	| { type: "ready" }
-	| { type: "edit"; file: string; id: string; value: FieldInput; edit: number }
+	| { type: "edit"; /** Key of the page, or its path. */ file: string; id: string; value: FieldInput; edit: number }
 	| { type: "action"; id: string }
 	| { type: "body" }
 	| { type: "show"; offset?: number; field?: string; line?: number }

@@ -3,6 +3,7 @@ import { Addresses } from "./addresses";
 import { Exports, makeExports } from "./api";
 import { ContentTree } from "./contentTree";
 import { DetailsView } from "./detailsView";
+import { DraftNames } from "./draftNames";
 import { findPage, linkToPage } from "./findPage";
 import { FrontMatterFold } from "./fold";
 import { ImagePaste, imageSnippet, importImage } from "./importImage";
@@ -34,6 +35,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 	const addresses = new Addresses();
 	const fold = new FrontMatterFold(sites);
 	const publisher = new Publisher(addresses, fold, context.workspaceState, log);
+
+	sites.movedFrom = (store, source) => publisher.movedFrom(store, source);
+
 	const tree = new ContentTree(sites, context.workspaceState);
 	const details = new DetailsView(context.extensionUri, sites, addresses, publisher, fold, context.workspaceState, log);
 	const plan = new PlanView(sites, context.workspaceState, {
@@ -88,6 +92,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 		plan,
 		preview,
 		images,
+		new DraftNames(sites, publisher, details, log),
 		imagePaste.register(),
 		register("find", () => withSite(findPage)),
 		register("linkToPage", () => {

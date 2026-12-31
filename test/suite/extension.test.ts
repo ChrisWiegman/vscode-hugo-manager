@@ -949,4 +949,143 @@ suite("Extension", () => {
 		fs.rmSync(page);
 		await api.sites.current!.refresh();
 	});
+
+	suite("Names of drafts", () => {
+		const draft = (title: string, body = "Text"): string => `---\ntitle: ${title}\ndraft: true\n---\n\n${body}\n`;
+		/** VS Code has no active editor for a moment while a tab gets another file. */
+		const isAt = (name: string): boolean => vscode.window.activeTextEditor !== undefined && relative() === name;
+		const setTitle = async (from: string, to: string): Promise<void> => {
+			const { document } = active();
+			const start = document.getText().indexOf(`title: ${from}`) + "title: ".length;
+
+			await active().edit((edit) => edit.replace(new vscode.Range(document.positionAt(start), document.positionAt(start + from.length)), to));
+		};
+		const open = async (name: string, text: string): Promise<void> => {
+			write(name, text);
+			await api.sites.current!.refresh();
+			await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, name)), { preview: false });
+		};
+		/** Long enough for a rename that shouldn't happen. */
+		const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 700));
+
+		test("follows the title when a draft is saved, along with its links and what is online", async () => {
+			const site = api.sites.current!;
+
+			write("content/linking.md", "---\ntitle: Linking\n---\n\n{{< ref \"20260101-080000.md\" >}} [url](/20260101-080000/)\n");
+			await open("content/drafts/20260101-080000.md", draft("\"\""));
+			git("add", "content/drafts/20260101-080000.md", "content/linking.md");
+			git("commit", "--quiet", "-m", "Draft");
+			git("push", "--quiet");
+			await site.refresh();
+
+			await setTitle("\"\"", "First Name");
+			await active().document.save();
+			await until(() => isAt("content/drafts/first-name.md"), "named after the title");
+			assert.ok(!fs.existsSync(path.join(root, "content/drafts/20260101-080000.md")));
+			await until(() => read("content/linking.md").includes("ref \"first-name.md\"") && read("content/linking.md").includes("(/first-name/)"), "links");
+			assert.strictEqual(site.backupOf(active().document.uri.fsPath), "changed");
+
+			// Right away, before the site was read again
+			await setTitle("First Name", "Second Name");
+			await active().document.save();
+			await until(() => isAt("content/drafts/second-name.md"), "followed the title");
+			await until(() => read("content/linking.md").includes("ref \"second-name.md\"") && read("content/linking.md").includes("(/second-name/)"), "links");
+			await site.refresh();
+
+			await run("send");
+			assert.deepStrictEqual(api.publisher.cardFor(active().document.uri.fsPath)?.checks, []);
+			await api.publisher.confirm("send");
+			assert.deepStrictEqual(lastSent(), ["A\tcontent/drafts/second-name.md", "D\tcontent/drafts/20260101-080000.md", "M\tcontent/linking.md"]);
+			assert.strictEqual(site.backupOf(active().document.uri.fsPath), "saved");
+		});
+
+		test("names a draft that is saved online before it was saved here", async () => {
+			await setTitle("Second Name", "Third Name");
+			await run("send");
+			await api.publisher.confirm("send");
+			assert.strictEqual(relative(), "content/drafts/third-name.md");
+			assert.deepStrictEqual(lastSent(), ["A\tcontent/drafts/third-name.md", "D\tcontent/drafts/second-name.md", "M\tcontent/linking.md"]);
+		});
+
+		test("keeps the name while a page that links to it has other changes", async () => {
+			write("content/linking.md", `${read("content/linking.md")}Not finished\n`);
+			await api.sites.current!.refresh();
+			await setTitle("Third Name", "Fourth Name");
+			await active().document.save();
+			await pause();
+			assert.strictEqual(relative(), "content/drafts/third-name.md");
+			fs.rmSync(path.join(root, "content/linking.md"));
+		});
+
+		test("keeps names that were picked, and those of pages that aren't drafts in the folder", async () => {
+			for (const [name, text] of [
+				["content/drafts/picked.md", draft("Something")],
+				["content/posts/20260101-080000.md", draft("Something")],
+				["content/drafts/20260101-080001.md", "---\ntitle: Something\n---\n\nText\n"],
+			]) {
+				await open(name, text);
+				await setTitle("Something", "Something Else");
+				await active().document.save();
+				await pause();
+				assert.strictEqual(relative(), name);
+				await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+				fs.rmSync(path.join(root, name));
+			}
+		});
+
+		test("never replaces another draft, and moves a bundle as a whole", async () => {
+			write("content/drafts/taken.md", draft("Taken"));
+			write("content/drafts/20260101-080002/photo.png", "1");
+			await open("content/drafts/20260101-080002/index.md", draft("\"\""));
+			await setTitle("\"\"", "Taken");
+			await active().document.save();
+			await until(() => isAt("content/drafts/taken-2/index.md"), "moved the folder");
+			assert.ok(fs.existsSync(path.join(root, "content/drafts/taken-2/photo.png")));
+			assert.strictEqual(read("content/drafts/taken.md"), draft("Taken"));
+		});
+
+		test("waits for the rest of a title when VS Code saves by itself", async () => {
+			const settings = vscode.workspace.getConfiguration("files");
+
+			await open("content/drafts/20260101-080004.md", draft("\"\""));
+			await settings.update("autoSave", "afterDelay", vscode.ConfigurationTarget.Global);
+
+			try {
+				await setTitle("\"\"", "Half");
+				await until(() => read("content/drafts/20260101-080004.md").includes("title: Half"), "saved by itself");
+				await pause();
+				assert.strictEqual(relative(), "content/drafts/20260101-080004.md");
+				await setTitle("Half", "Half and Half");
+				await until(() => isAt("content/drafts/half-and-half.md"), "named after the title");
+				assert.ok(!fs.existsSync(path.join(root, "content/drafts/half.md")));
+			} finally {
+				await settings.update("autoSave", undefined, vscode.ConfigurationTarget.Global);
+			}
+		});
+
+		test("takes edits from the panel that were on their way, and leaves front matter open", async () => {
+			await open("content/drafts/20260101-080003.md", draft("\"\""));
+			await until(() => active().visibleRanges[0].end.line === 0, "fold");
+			await run("toggleFrontMatter");
+			await until(() => active().visibleRanges[0].end.line > 0, "unfold");
+
+			const file = active().document.uri.fsPath;
+
+			await until(() => api.details.current === file, "Details follows");
+
+			const { key } = (await api.details.describe()).page!;
+
+			await setTitle("\"\"", "Typing");
+			await active().document.save();
+			await until(() => isAt("content/drafts/typing.md"), "named after the title");
+			await until(() => api.details.current === path.join(root, "content/drafts/typing.md"), "Details follows");
+			assert.strictEqual((await api.details.describe()).page!.key, key);
+			await panel().receive({ type: "edit", file: key, id: "title", value: "Typing On", edit: 1 });
+			assert.match(active().document.getText(), /^title: Typing On$/m);
+			await pause();
+			assert.ok(active().visibleRanges[0].end.line > 0);
+			await active().document.save();
+			await until(() => isAt("content/drafts/typing-on.md"), "followed the title");
+		});
+	});
 });

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { readFrontMatter } from "./frontMatter";
 import { SiteManager } from "./siteStore";
+import { movedTo } from "./ui";
 
 /** Folds front matter when a page opens and dims the line that stays visible. */
 export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disposable {
@@ -19,6 +20,7 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 				this.done.delete(document.uri.toString());
 				this.folded.delete(document.uri.toString());
 			}),
+			vscode.workspace.onWillRenameFiles((event) => this.carryOver(event)),
 			vscode.window.onDidChangeTextEditorVisibleRanges(({ textEditor }) => this.track(textEditor)),
 			vscode.workspace.onDidSaveTextDocument((document) => void this.showErrors(document)),
 		);
@@ -121,6 +123,16 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 		if (editor.document.lineAt(position.line).isEmptyOrWhitespace && position.line + 1 < editor.document.lineCount) position = position.translate(1);
 
 		editor.selection = new vscode.Selection(position, position);
+	}
+
+	/** Leaves front matter open in a page that gets another name, as someone may be editing it. */
+	private carryOver(event: vscode.FileWillRenameEvent): void {
+		for (const key of [...this.done]) {
+			const file = vscode.Uri.parse(key).fsPath;
+			const moved = movedTo(file, event);
+
+			if (moved !== file && !this.folded.has(key)) this.done.add(vscode.Uri.file(moved).toString());
+		}
 	}
 
 	private applies(editor: vscode.TextEditor): boolean {

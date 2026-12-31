@@ -46,7 +46,7 @@ The rest is in the Details panel, the **…** menus and the Command Palette, und
 
 ## Starting a page
 
-**A new post uses your site's own archetype and opens as a draft.** If your site has a drafts folder, it asks nothing, and the file gets its real name from the title when you publish. Otherwise it asks for a title and suggests a path like those of your newest pages, which you can edit.
+**A new post uses your site's own archetype and opens as a draft.** If your site has a drafts folder, it asks nothing. Saving names the file after its title, so tabs say which draft is which, and publishing gives it its final path. A name you pick yourself stays. Otherwise it asks for a title and suggests a path like those of your newest pages, which you can edit.
 
 ## Writing
 

@@ -77,6 +77,7 @@ Files that import `vscode` are kept apart from those that don't, so the logic ca
 - `contentTree.ts`, `findPage.ts`, `newPage.ts`, `detailsView.ts`, `planView.ts`, `publisher.ts`, `preview.ts` and `imageBrowser.ts`: 1 for each part people see.
 - `api.ts`: the pages other extensions such as Hugo Linker can read. Only add to a version. Anything else needs a new one.
 - `addresses.ts`: notices when an edit would change a live URL.
+- `draftNames.ts`: names drafts after their title when they're saved. `titledDraftPath` in `publish.ts` decides the name.
 - `fold.ts`: folds front matter.
 
 **Webviews** are in `src/webview/` and talk to the extension through the types in `messages.ts`. Their content policy blocks inline styles, so use classes.

@@ -246,9 +246,31 @@ export class LinkIndex {
 	}
 }
 
+/** Gives a link that names a file the new name of that file, or returns undefined when it names another one. */
+function renamed(link: PageLink, from: string, to: string): string | undefined {
+	const { path: written } = split(link.destination);
+
+	if (link.kind !== "ref" && (!/\.(?:md|markdown)$/i.test(written) || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(written))) return undefined;
+
+	const withoutIndex = (source: string): string => source.replace(/\/index(?:\.[^/]*)?$/i, "");
+	const withoutExtension = (name: string): string => name.replace(/\.(?:md|markdown)$/i, "");
+	const target = withoutIndex(from);
+	const end = withoutIndex(written);
+	const start = end.lastIndexOf("/") + 1;
+	const name = end.slice(start);
+	const folder = end.slice(0, start).split("/").filter((part) => part && part !== "." && part !== "..").join("/").toLowerCase();
+
+	if (withoutExtension(name).toLowerCase() !== withoutExtension(path.posix.basename(target)).toLowerCase()) return undefined;
+
+	if (folder && !`/${path.posix.dirname(target).toLowerCase()}`.endsWith(`/${folder}`)) return undefined;
+
+	return end.slice(0, start) + withoutExtension(path.posix.basename(withoutIndex(to))) + name.slice(withoutExtension(name).length) + written.slice(end.length);
+}
+
 /**
  * Points links to 1 address at another one. The way they are written, their text and their query and
- * fragment stay the same. Returns undefined when there are none. Links that name a file aren't changed.
+ * fragment stay the same. Returns undefined when there are none. Links that name a file only change when
+ * given the paths of a file that was renamed, from the root of the site and so without a slash in front.
  */
 export function replaceLinks(body: string, from: string, to: string, page?: Pick<SitePage, "url">, config: LinkConfig = { baseUrl: "", basePath: "/", contentDir: "content" }): string | undefined {
 	let result = body;
@@ -256,6 +278,17 @@ export function replaceLinks(body: string, from: string, to: string, page?: Pick
 
 	for (const link of findLinks(body).reverse()) {
 		const { path: written, rest } = split(link.destination);
+
+		if (!from.startsWith("/")) {
+			const name = renamed(link, from, to);
+
+			if (name === undefined) continue;
+
+			found = true;
+			result = result.slice(0, link.start) + name + rest + result.slice(link.end);
+			continue;
+		}
+
 		const url = written === "" ? undefined : urlOf(link, page, config);
 
 		if (url === undefined || normal(url) !== normal(from)) continue;

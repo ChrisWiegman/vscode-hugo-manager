@@ -56,7 +56,7 @@ export class SiteStore implements vscode.Disposable {
 	private changeTimer?: NodeJS.Timeout;
 	private watchesGit = false;
 
-	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel) {
+	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel, private readonly movedFrom: (source: string) => string[] = () => []) {
 		this.watch(CONTENT, () => this.schedule());
 		this.watchFolders();
 		this.watch("{hugo,config}.{toml,yaml,yml,json}", () => this.schedule(true));
@@ -101,7 +101,12 @@ export class SiteStore implements vscode.Disposable {
 	backupOf(file: string, isDirty = false): Backup | undefined {
 		if (!this.remote) return undefined;
 
-		if (!this.online.has(file)) return "local";
+		if (!this.online.has(file)) {
+			// Something new can be in the old place by now
+			const isMoved = this.movedFrom(this.sourceOf(file)).map((source) => path.join(this.root, source)).some((old) => this.online.has(old) && !fs.existsSync(old));
+
+			return isMoved ? "changed" : "local";
+		}
 
 		return isDirty || this.unsent.has(file) ? "changed" : "saved";
 	}
@@ -307,6 +312,8 @@ export class SiteManager implements vscode.Disposable {
 	readonly onDidChange = this.changed.event;
 	private readonly disposables: vscode.Disposable[] = [this.changed];
 	private active?: SiteStore;
+	/** Where a page was before it moved, for as long as the site doesn't know about the move. */
+	movedFrom: (store: SiteStore, source: string) => string[] = () => [];
 
 	constructor(private readonly log: vscode.LogOutputChannel) {
 		this.disposables.push(
@@ -396,10 +403,10 @@ export class SiteManager implements vscode.Disposable {
 		let store = this.stores.get(root);
 
 		if (!store) {
-			store = new SiteStore(root, this.log);
-			this.stores.set(root, store);
+			const added: SiteStore = new SiteStore(root, this.log, (source) => this.movedFrom(added, source));
 
-			const added = store;
+			store = added;
+			this.stores.set(root, store);
 
 			this.disposables.push(store.onDidChange(() => {
 				if (added === this.active) this.changed.fire(added);
