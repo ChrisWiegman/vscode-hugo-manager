@@ -317,17 +317,20 @@ export function checkPage(input: CheckInput): Check[] {
 	return checks;
 }
 
+/** Part of an address as people read it. One with a loose "%" stays as it is written. */
+function decoded(text: string): string {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return text;
+	}
+}
+
 /** Shortcodes and scripts can add places to link to, so only a page without them is sure to lack one. */
 function lacksHeading(body: string, fragment: string): boolean {
 	if (body.includes("{{") || fragment.startsWith(":~:")) return false;
 
-	let id = fragment;
-
-	try {
-		id = decodeURIComponent(fragment);
-	} catch {
-		// Compared as it is written
-	}
+	const id = decoded(fragment);
 
 	// Footnotes are numbered by Hugo
 	return !/^fn(?:ref)?\d*:/.test(id) && !headingIds(body).has(id);
@@ -373,7 +376,7 @@ function isOtherFile(url: string, root: string, config: SiteConfig, pages: SiteP
 		// The list of all terms and the page of each one can be turned off
 		if (config.disabledKinds.includes(term ? "term" : "taxonomy")) return false;
 
-		return !term || pages.some((page) => Object.values(page.terms).flat().some((name) => slugify(name) === slugify(decodeURIComponent(term))));
+		return !term || pages.some((page) => Object.values(page.terms).flat().some((name) => slugify(name) === slugify(decoded(term))));
 	}
 
 	// A section has a page of its own even without a file for it. Pagers and aliases can't be told from mistakes

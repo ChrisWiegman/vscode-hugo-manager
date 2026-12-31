@@ -249,6 +249,10 @@ describe("checkPage", () => {
 		assert.deepStrictEqual(messages("[b](/later/)", undefined, "2027-01-08T14:00:00Z"), []);
 	});
 
+	it("copes with a loose % in a link", () => {
+		assert.deepStrictEqual(messages("[a](/tags/100%/) [b](/live/#50%)"), ["No page found at /tags/100%/", "No heading called #50% in Live"]);
+	});
+
 	it("finds missing images and alt text, but not in code", () => {
 		assert.deepStrictEqual(messages("![](https://example.org/a.png)\n![x](/no.png)\n```md\n![](/code.png) [a](/code/)\n```\n`![](/b.png)`"), [
 			"Image without alt text: a.png",
