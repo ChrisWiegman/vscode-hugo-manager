@@ -4,7 +4,7 @@ import { DateText, EditError, readFrontMatter, setField } from "./frontMatter";
 import { newPost } from "./newPage";
 import { isDouble, isOpen, makePlan, pencilledDay, Plan, Slot } from "./planner";
 import { checkPage, dateLike, defaultTime } from "./publish";
-import { displayTitle, SitePage } from "./site";
+import { displayTitle, postDay, SitePage } from "./site";
 import { SiteManager, SiteStore } from "./siteStore";
 import { applyText, statusIcon } from "./ui";
 
@@ -223,7 +223,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 		if (!store || !page) return;
 
 		if (page.status === "scheduled") {
-			await this.actions.schedule(page.file, dayIn(new Date(page.publishDate!), store.zone));
+			await this.actions.schedule(page.file, postDay(page, page.publishDate!, store.zone));
 
 			return;
 		}
@@ -287,7 +287,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 		if (!store || !page) return;
 
 		if (page.status === "scheduled") {
-			if (day && day !== dayIn(new Date(page.publishDate!), store.zone)) await this.actions.schedule(file, day);
+			if (day && day !== postDay(page, page.publishDate!, store.zone)) await this.actions.schedule(file, day);
 		} else if (page.status === "draft") {
 			if (day && day < dayIn(new Date(), store.zone)) return;
 

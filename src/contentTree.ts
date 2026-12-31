@@ -1,8 +1,8 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { dayIn, longDay, monthName, namedDay, shortDay } from "./dates";
+import { longDay, monthName, namedDay, shortDay } from "./dates";
 import { sameUrl } from "./search";
-import { displayTitle, isBundleFile, SitePage } from "./site";
+import { displayTitle, isBundleFile, postDay, SitePage } from "./site";
 import { activeFile, SiteManager, SiteStore } from "./siteStore";
 import { ContentType, newestFirst } from "./types";
 import { backupText, statusIcon, statusLabel } from "./ui";
@@ -332,5 +332,5 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 
 function dayOf(page: SitePage, zone = "UTC"): string {
 	// Scheduled pages show the day people here see, and others the day in the file
-	return page.status === "scheduled" ? dayIn(new Date(page.publishDate!), zone) : page.date?.slice(0, 10) ?? "";
+	return page.status === "scheduled" ? postDay(page, page.publishDate!, zone) : page.date?.slice(0, 10) ?? "";
 }

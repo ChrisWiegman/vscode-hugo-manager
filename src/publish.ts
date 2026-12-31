@@ -5,7 +5,7 @@ import { Data, DateText, getField, setField, toList } from "./frontMatter";
 import { imageReferences, isExternal, resolveImage, withoutCode } from "./images";
 import { headingIds, LinkIndex } from "./links";
 import { sameUrl } from "./search";
-import { displayTitle, isBundleFile, SiteConfig, SitePage } from "./site";
+import { displayTitle, isBundleFile, isDayOnly, postDay, SiteConfig, SitePage } from "./site";
 import { usualSpelling } from "./terms";
 import { ContentType, draftFolderOf, emptyFields, FieldRules, fillTemplate, nameInPath, usesDate } from "./types";
 
@@ -83,16 +83,16 @@ const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 /** The days and time someone usually posts, or undefined when there is no clear pattern. */
 export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | undefined {
-	const dates = pages.slice(0, 20).map((page) => page.date).filter((date) => date !== undefined);
+	const dated = pages.slice(0, 20).flatMap((page) => page.date ? [{ page, date: page.date }] : []);
 
-	if (dates.length < 8) return undefined;
+	if (dated.length < 8) return undefined;
 
 	const count = <T>(values: T[]): [T, number][] => [...values.reduce((map, value) => map.set(value, (map.get(value) ?? 0) + 1), new Map<T, number>())].sort((a, b) => b[1] - a[1]);
 	const days: number[] = [];
 	let covered = 0;
 
-	for (const [day, times] of count(dates.map((date) => weekday(date.slice(0, 10))))) {
-		if (days.length === 3 || covered >= dates.length * 0.9) break;
+	for (const [day, times] of count(dated.map(({ page, date }) => weekday(postDay(page, date, zone))))) {
+		if (days.length === 3 || covered >= dated.length * 0.9) break;
 
 		// A day used once isn't a habit
 		if (times < 2) break;
@@ -101,11 +101,11 @@ export function findRhythm(pages: SitePage[], zone = localZone()): Rhythm | unde
 		covered += times;
 	}
 
-	if (covered < dates.length * 0.9) return undefined;
+	if (covered < dated.length * 0.9) return undefined;
 
-	const [time, uses] = count(dates.map((date) => timeIn(new Date(date), zone)))[0];
+	const [time, uses] = count(dated.filter(({ page, date }) => !isDayOnly(page, date)).map(({ date }) => timeIn(new Date(date), zone)))[0] ?? [undefined, 0];
 
-	return { days: days.sort(), time: uses >= dates.length / 2 ? time : undefined };
+	return { days: days.sort(), time: uses >= dated.length / 2 ? time : undefined };
 }
 
 /** The days someone chose in the settings, as names such as "mon". The usual time stays the detected one. */
@@ -136,9 +136,11 @@ export function plannedDays(pages: SitePage[], zone = localZone()): Map<Day, str
 	const days = new Map<Day, string[]>();
 
 	for (const page of pages) {
-		if (page.draft || !(page.publishDate ?? page.date)) continue;
+		const date = page.publishDate ?? page.date;
 
-		const day = dayIn(new Date((page.publishDate ?? page.date)!), zone);
+		if (page.draft || !date) continue;
+
+		const day = postDay(page, date, zone);
 
 		days.set(day, [...days.get(day) ?? [], displayTitle(page)]);
 	}

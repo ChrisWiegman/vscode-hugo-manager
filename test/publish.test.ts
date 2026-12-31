@@ -118,6 +118,23 @@ describe("posting days", () => {
 		assert.strictEqual(nextFreeDay(rhythm!, new Set(plannedDays(regular, CHICAGO).keys()), "2026-12-30"), "2027-01-06");
 	});
 
+	it("keeps to the day that is written when there is no time", () => {
+		// Hugo reports midnight UTC, which is still the evening before in Chicago
+		const mondays = ["2027-01-11", "2027-01-04", "2026-12-28", "2026-12-21", "2026-12-14", "2026-12-07", "2026-11-30", "2026-11-23"]
+			.map((day) => makePage(`content/posts/${day}.md`, `---\ntitle: T\ndate: ${day}\n---\n`, { date: `${day}T00:00:00Z`, publishDate: `${day}T00:00:00Z` }));
+		const rhythm = findRhythm(mondays, CHICAGO);
+
+		assert.deepStrictEqual(rhythm, { days: [1], time: undefined });
+		assert.strictEqual(nextFreeDay(rhythm!, new Set(plannedDays(mondays, CHICAGO).keys()), "2026-12-30"), "2027-01-18");
+	});
+
+	it("counts the day where the person is when dates are in UTC", () => {
+		// 19:00 on Mondays in Chicago
+		const evenings = ["2027-01-12", "2027-01-05", "2026-12-29", "2026-12-22", "2026-12-15", "2026-12-08", "2026-12-01", "2026-11-24"].map((day, i) => post(`content/posts/${i}.md`, `T${i}`, `${day}T01:00:00Z`));
+
+		assert.deepStrictEqual(findRhythm(evenings, CHICAGO), { days: [1], time: "19:00" });
+	});
+
 	it("starts at the time from the settings, then the usual one", () => {
 		const usual = { days: [1], time: "17:30" };
 

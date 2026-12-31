@@ -14,7 +14,7 @@ import { predictPage } from "./overlay";
 import { Check, checkPage, defaultTime, draftText, nextFreeDay, pickedDate, plannedDays, publishedPath, publishText, todayText } from "./publish";
 import { sameUrl } from "./search";
 import { changedFiles, committedText, send, SendError, sentText, waitingCommits } from "./send";
-import { displayTitle, isBundleFile, isInside, Page, SiteConfig, SitePage, toPosix } from "./site";
+import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { changePage, PublishHost, Step } from "./transaction";
 import { ContentType, draftFolderOf, nameInPath } from "./types";
@@ -145,13 +145,13 @@ export class Publisher implements vscode.Disposable {
 			const type = store.typeFor(file);
 			// A draft can be pencilled in for a day
 			const date = page?.status === "scheduled" ? page.publishDate : page?.status === "draft" ? page.date : undefined;
-			const own = date && dayIn(new Date(date), zone) >= today ? new Date(date) : undefined;
+			const own = page && date && postDay(page, date, zone) >= today ? date : undefined;
 			const rhythm = store.rhythmOf(type);
 			const free = rhythm && nextFreeDay(rhythm, new Set(plannedDays(type?.pages ?? [], zone).keys()), today);
 
 			plan.suggested = !day && !own && free !== undefined;
-			plan.day = day ?? (own ? dayIn(own, zone) : free ?? addDays(today, 1));
-			plan.time = own ? timeIn(own, zone) : defaultTime(store.setting("schedule.defaultTime"), rhythm);
+			plan.day = day ?? (page && own ? postDay(page, own, zone) : free ?? addDays(today, 1));
+			plan.time = page && own && !isDayOnly(page, own) ? timeIn(new Date(own), zone) : defaultTime(store.setting("schedule.defaultTime"), rhythm);
 		}
 
 		this.plan = plan;
@@ -342,7 +342,12 @@ export class Publisher implements vscode.Disposable {
 
 			if (problem) notes.push(problem);
 
-			notes.push(...this.buildNotes(plan, date));
+			// Without a time in its date, Hugo decides when the day starts
+			const live = address?.publishDate ? new Date(address.publishDate) : date;
+
+			if (Math.abs(live.getTime() - date.getTime()) >= 60_000) notes.push(`Dates on this site have no time, so Hugo includes this page from ${namedDay(dayIn(live, zone))} at ${timeIn(live, zone)}.`);
+
+			notes.push(...this.buildNotes(plan, live));
 		}
 
 		if (inFolder && !title && mode !== "revert") to = source;

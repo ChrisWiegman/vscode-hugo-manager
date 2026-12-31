@@ -788,4 +788,18 @@ process.exitCode = 2;
 		fs.rmSync(path.join(root, "content/posts/typed"), { recursive: true });
 		await api.sites.current!.refresh();
 	});
+
+	test("keeps the day of a post without a time", async () => {
+		const page = path.join(root, "content/notes/day.md");
+
+		write("content/notes/day.md", `---\ntitle: Day\ndate: ${first}\n---\n\nText\n`);
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(page));
+		await run("schedule");
+		assert.strictEqual(api.publisher.cardFor(page)?.calendar?.day, first);
+		assert.match(api.publisher.cardFor(page)!.notes.join(" "), /Dates on this site have no time/);
+		api.publisher.cancel();
+		fs.rmSync(page);
+		await api.sites.current!.refresh();
+	});
 });

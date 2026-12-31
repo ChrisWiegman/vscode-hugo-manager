@@ -1,6 +1,7 @@
 import { execFile } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
+import { Day, dayIn } from "./dates";
 import { Data, Format, getField, readFrontMatter, toList } from "./frontMatter";
 
 export type Status = "draft" | "scheduled" | "published" | "expired";
@@ -196,6 +197,16 @@ export function statusOf(page: Pick<Page, "draft" | "publishDate" | "expiryDate"
 	if (page.expiryDate && new Date(page.expiryDate) <= now) return "expired";
 
 	return page.publishDate && new Date(page.publishDate) > now ? "scheduled" : "published";
+}
+
+/** Whether a page only gives a day for this date. Hugo then reports it as midnight, usually in UTC. */
+export function isDayOnly(page: Pick<SitePage, "data">, date: string): boolean {
+	return Object.values(page.data).includes(date.slice(0, 10));
+}
+
+/** The day a post is for. One that only gives a day is for that day, even where Hugo's midnight is still the day before. */
+export function postDay(page: Pick<SitePage, "data">, date: string, zone: string): Day {
+	return isDayOnly(page, date) ? date.slice(0, 10) : dayIn(new Date(date), zone);
 }
 
 /** When the status of a page changes next without anything being edited. */

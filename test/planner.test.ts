@@ -30,6 +30,15 @@ describe("the publishing week in the plan", () => {
 		assert.strictEqual(isOpen(weeks[1].slots[1], "2026-12-30"), true);
 	});
 
+	it("puts a page without a time on the day that is written", () => {
+		const extra = { date: "2027-01-06T00:00:00Z", publishDate: "2027-01-06T00:00:00Z" };
+		const dayOnly = makePage("content/posts/day.md", "---\ntitle: Day\ndate: 2027-01-06\n---\n", extra);
+		const idea = makePage("content/drafts/idea.md", "---\ntitle: Idea\ndraft: true\ndate: 2027-01-06\n---\n", extra);
+
+		assert.strictEqual(days(plan({ pages: [...pages, dayOnly] }))[1][1], "01-06 Day");
+		assert.strictEqual(days(plan({ drafts: [idea] }))[1][1], "01-06 Idea");
+	});
+
 	it("keeps a pencilled draft apart from a scheduled page", () => {
 		const { weeks, unplanned, ahead, nextOpen } = plan({ drafts: [draft("Idea", at("2027-01-06")), draft("Loose"), draft("Old", at("2026-12-01"))] });
 

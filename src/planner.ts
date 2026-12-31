@@ -1,6 +1,6 @@
 import { addDays, Day, dayIn, weekday } from "./dates";
 import { Rhythm } from "./publish";
-import { SitePage } from "./site";
+import { postDay, SitePage } from "./site";
 
 /** A day in the plan. A page that is only pencilled in is still a draft. */
 export interface Slot {
@@ -44,7 +44,7 @@ export interface PlanInput {
 export function pencilledDay(page: SitePage, zone: string, today: Day): Day | undefined {
 	if (!page.draft || !page.date) return undefined;
 
-	const day = dayIn(new Date(page.date), zone);
+	const day = postDay(page, page.date, zone);
 
 	return day >= today && Date.parse(page.date) > 0 ? day : undefined;
 }
@@ -75,7 +75,7 @@ export function makePlan({ pages, drafts, rhythm, skipped, now, zone, weeks: cou
 	for (const page of pages) {
 		if (page.kind !== "page" || !page.publishDate || (page.status !== "published" && page.status !== "scheduled")) continue;
 
-		slotOn(dayIn(new Date(page.publishDate), zone))[page.status === "scheduled" ? "scheduled" : "live"].push(page);
+		slotOn(postDay(page, page.publishDate, zone))[page.status === "scheduled" ? "scheduled" : "live"].push(page);
 	}
 
 	for (const page of drafts) {
