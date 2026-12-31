@@ -13,11 +13,13 @@ import { ContentType, draftFolderOf, emptyFields, FieldRules, fillTemplate, name
 export function slugify(title: string): string {
 	return title.trim().toLowerCase()
 		.normalize("NFKD")
-		.replace(/[\u0300-\u036f]/g, "")
+		// Latin letters lose their accents. Elsewhere a mark can make another letter, so only stray ones and those of emoji go
+		.replace(/(?<=\p{Script=Latin})\p{M}+|(?<![\p{L}\p{M}])\p{M}+|[\p{Variation_Selector}\p{Me}]/gu, "")
 		.replace(/[\s_/]+/g, "-")
-		.replace(/[^\p{L}\p{N}-]/gu, "")
+		.replace(/[^\p{L}\p{N}\p{M}-]/gu, "")
 		.replace(/-{2,}/g, "-")
-		.replace(/^-+|-+$/g, "") || "untitled";
+		.replace(/^-+|-+$/g, "")
+		.normalize("NFC") || "untitled";
 }
 
 /** Where a new page would go, relative to the site root. */
