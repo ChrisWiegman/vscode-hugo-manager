@@ -165,6 +165,8 @@ class SuggestBox {
 	readonly input: HTMLInputElement;
 	private readonly list: HTMLElement;
 	private options: string[] = [];
+	/** What was typed, offered last when nothing in use is called that. */
+	private added?: string;
 	private active = -1;
 
 	constructor(id: string, private readonly suggest: () => string[], private readonly pick: (value: string) => void, placeholder: string, private readonly isFreeText = false) {
@@ -190,15 +192,23 @@ class SuggestBox {
 	}
 
 	private open(): void {
-		const query = this.input.value.trim().toLowerCase();
+		const typed = this.input.value.trim();
+		const query = typed.toLowerCase();
 		const words = query.split(/\s+/);
 		const all = this.suggest();
 		// The value itself isn't a suggestion for a box that keeps its value
 		const matches = all.filter((option) => words.every((word) => option.toLowerCase().includes(word)) && !(this.isFreeText && option === this.input.value));
 
-		// Those starting with the text come first, and the rest stay in order of use
-		this.options = (query ? [...matches.filter((option) => option.toLowerCase().startsWith(query)), ...matches.filter((option) => !option.toLowerCase().startsWith(query))] : matches).slice(0, MAX_SUGGESTIONS);
-		this.active = query && !this.isFreeText && this.options.length > 0 ? 0 : -1;
+		// The same one comes first, then those starting with the text, and the rest stay in order of use
+		const rank = (option: string): number => option.toLowerCase() === query ? 0 : option.toLowerCase().startsWith(query) ? 1 : 2;
+
+		this.options = (query ? [...matches].sort((a, b) => rank(a) - rank(b)) : matches).slice(0, MAX_SUGGESTIONS);
+		this.added = query && !this.isFreeText && !matches.some((option) => rank(option) === 0) ? typed : undefined;
+
+		if (this.added !== undefined) this.options.push(this.added);
+
+		// Something that only has the text in the middle, such as "Smart" for "art", is rarely what was meant
+		this.active = !query || this.isFreeText ? -1 : rank(this.options[0]) < 2 ? 0 : this.options.length - 1;
 		this.render();
 	}
 
@@ -216,7 +226,7 @@ class SuggestBox {
 				event.preventDefault();
 				this.choose(option);
 			},
-		}, option)));
+		}, this.added !== undefined && i === this.options.length - 1 ? `Add “${option}”` : option)));
 
 		if (this.active >= 0) {
 			this.input.setAttribute("aria-activedescendant", `${this.list.id}-${this.active}`);
@@ -247,16 +257,21 @@ class SuggestBox {
 
 			if (this.options.length === 0) this.open();
 
-			const step = event.key === "ArrowDown" ? 1 : -1;
+			const last = this.options.length - 1;
 
-			this.active = (this.active + step + this.options.length) % Math.max(1, this.options.length);
+			if (event.key === "ArrowDown") {
+				this.active = this.active < last ? this.active + 1 : Math.min(0, last);
+			} else {
+				this.active = this.active > 0 ? this.active - 1 : last;
+			}
+
 			this.render();
 		} else if (event.key === "Enter") {
 			event.preventDefault();
 
 			const typed = this.input.value.trim();
 			const same = this.suggest().find((option) => option.toLowerCase() === typed.toLowerCase());
-			const value = same ?? (this.active >= 0 ? this.options[this.active] : typed);
+			const value = this.active >= 0 ? this.options[this.active] : same ?? typed;
 
 			if (value) this.choose(value);
 		} else if (event.key === "Escape" && !this.list.hidden) {
