@@ -54,7 +54,8 @@ export function withoutCode(body: string): string {
 	const blank = (text: string): string => text.replace(/[^\n]/g, " ");
 
 	return body
-		.replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\2[`~]*[ \t]*$|(?![\s\S]))/gm, blank)
+		// Backticks later on the same line make it code inside the text
+		.replace(/^([ \t]*)(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\2[`~]*[ \t]*$|(?![\s\S]))/gm, blank)
 		.replace(/(`+)(?!`)[^\n]*?[^`]\1(?!`)/g, blank);
 }
 

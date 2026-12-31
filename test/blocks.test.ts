@@ -49,3 +49,9 @@ describe("blocksOf", () => {
 		assert.strictEqual(lineOf(BODY, [{ key: "notthere", isHeading: false, nth: 0 }]), undefined);
 	});
 });
+
+describe("code at the start of a line", () => {
+	it("isn't a block of code", () => {
+		assert.deepStrictEqual(blocksOf("```npm i``` installs it\n\nNext\n").map((block) => [block.key, block.line]), [["npmiinstallsit", 0], ["next", 2]]);
+	});
+});

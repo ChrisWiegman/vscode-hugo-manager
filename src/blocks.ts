@@ -73,7 +73,7 @@ export function blocksOf(body: string, length = KEY_LENGTH): SourceBlock[] {
 			continue;
 		}
 
-		const start = /^[ \t>]*(`{3,}|~{3,})/.exec(line);
+		const start = /^[ \t>]*(`{3,}(?!.*`)|~{3,})/.exec(line);
 
 		if (start) {
 			close();

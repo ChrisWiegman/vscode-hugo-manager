@@ -71,6 +71,13 @@ describe("the month of an image", () => {
 	});
 });
 
+describe("code", () => {
+	it("doesn't take code at the start of a line for a block of it", () => {
+		assert.deepStrictEqual(imageReferences("```npm i``` installs it\n\n![A](/a.png)\n", {}).map((image) => image.path), ["/a.png"]);
+		assert.deepStrictEqual(imageReferences("```js\n![A](/a.png)\n```\n~~~ `x`\n![B](/b.png)\n~~~\n![C](/c.png)\n", {}).map((image) => image.path), ["/c.png"]);
+	});
+});
+
 describe("markdownImage", () => {
 	it("encodes what would end the path early", () => {
 		assert.strictEqual(markdownImage("/a (1).png", "A [b]"), "![A \\[b\\]](/a%20%281%29.png)");
