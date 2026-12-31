@@ -944,4 +944,35 @@ process.exitCode = 2;
 		fs.rmSync(page);
 		await api.sites.current!.refresh();
 	});
+
+	test("tells the Details panel its edits arrived after another page was open for a moment", async () => {
+		const details = api.details as unknown as { view?: unknown; setFile(file: string | undefined): void };
+		const { view } = details;
+		const states: { edit: number }[] = [];
+		const page = path.join(root, "content/drafts/moment.md");
+
+		write("content/drafts/moment.md", "---\ntitle: Before\ndraft: true\n---\n\nText\n");
+		await api.sites.current!.refresh();
+		await vscode.window.showTextDocument(vscode.Uri.file(page));
+		await until(() => api.details.current === page, "Details follows");
+		details.view = { visible: true, webview: { postMessage: (message: { state?: { edit: number } }) => message.state && states.push(message.state) } };
+
+		try {
+			await panel().receive({ type: "ready" } as FromDetails);
+			await panel().receive({ type: "edit", file: page, id: "title", value: "After", edit: 7 });
+			// Closing a tab can leave the panel without a page for less time than it takes to draw
+			details.setFile(undefined);
+			details.setFile(page);
+			states.length = 0;
+			await until(() => states.length > 0, "new state");
+			// With a lower number, the panel keeps showing its old value
+			assert.strictEqual(states[states.length - 1].edit, 7);
+		} finally {
+			details.view = view;
+		}
+
+		await vscode.commands.executeCommand("workbench.action.files.revert");
+		fs.rmSync(page);
+		await api.sites.current!.refresh();
+	});
 });

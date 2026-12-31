@@ -190,7 +190,6 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		this.file = file;
 		this.change = undefined;
 		this.live = undefined;
-		this.lastEdit = 0;
 		setContext("hugoManager.isContent", file !== undefined);
 		// VS Code hides the buttons of its own Markdown previews for this
 		setContext("hasCustomMarkdownPreview", file !== undefined);
@@ -226,6 +225,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		const store = file ? this.sites.contentStore(vscode.Uri.file(file)) : undefined;
 
 		if (message.type === "ready") {
+			// A new panel counts its edits from the start
+			this.lastEdit = 0;
 			await this.push();
 
 			return;
@@ -235,7 +236,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			// Edits meant for the page that was open before still go to that page, even after leaving content
 			await this.queue(() => this.edit(message.file, message.id, message.value));
 
-			if (message.file === this.file) this.lastEdit = Math.max(this.lastEdit, message.edit);
+			this.lastEdit = Math.max(this.lastEdit, message.edit);
 
 			this.refresh();
 
