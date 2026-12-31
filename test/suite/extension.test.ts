@@ -384,6 +384,21 @@ suite("Extension", () => {
 		await site.refresh();
 	});
 
+	test("notices a folder of pages that is moved in or deleted", async () => {
+		const site = api.sites.current!;
+		const outside = path.join(path.dirname(root), "moved-in");
+		const inside = path.join(root, "content/moved-in");
+		const isListed = (): boolean => site.pages.some((item) => item.title === "Moved In");
+
+		// Only the folder is reported, not the pages in it
+		fs.mkdirSync(outside);
+		fs.writeFileSync(path.join(outside, "page.md"), "---\ntitle: Moved In\n---\n");
+		fs.renameSync(outside, inside);
+		await until(isListed, "the page shows up");
+		fs.rmSync(inside, { recursive: true });
+		await until(() => !isListed(), "the page is gone");
+	});
+
 	test("sends exactly the files it lists when a bundle moves", async () => {
 		const folder = (day: string): string => `content/posts/${day.slice(0, 4)}/${day.slice(5)}-bundle`;
 

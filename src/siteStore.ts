@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Build, findBuilds, Wait, waitsForBuild } from "./builds";
@@ -57,6 +58,7 @@ export class SiteStore implements vscode.Disposable {
 
 	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel) {
 		this.watch(CONTENT, () => this.schedule());
+		this.watchFolders();
 		this.watch("{hugo,config}.{toml,yaml,yml,json}", () => this.schedule(true));
 		this.watch(CONVENTIONS_FILE, () => this.schedule(true));
 		this.watch("{config,archetypes,.github}/**", () => this.schedule(true));
@@ -180,6 +182,21 @@ export class SiteStore implements vscode.Disposable {
 		};
 
 		this.disposables.push(watcher, watcher.onDidCreate(handle), watcher.onDidChange(handle), watcher.onDidDelete(handle));
+	}
+
+	/** Notices folders of pages. VS Code can report only the folder when it's moved or deleted, and on Linux also when it's new. */
+	private watchFolders(): void {
+		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(this.root), "**"), false, true, false);
+
+		this.disposables.push(
+			watcher,
+			watcher.onDidCreate(({ fsPath }) => {
+				if (isInside(path.join(this.root, this.config?.contentDir ?? "content"), fsPath) && fs.statSync(fsPath, { throwIfNoEntry: false })?.isDirectory()) this.schedule();
+			}),
+			watcher.onDidDelete(({ fsPath }) => {
+				if (this.pages.some((page) => isInside(fsPath, page.file))) this.schedule();
+			}),
+		);
 	}
 
 	private schedule(withConfig = false): void {
