@@ -1,17 +1,17 @@
 {
-	"name": "vscode-hugo-manager",
-	"displayName": "Hugo Manager",
+	"name": "vscode-kana-cms",
+	"displayName": "Kana CMS",
 	"description": "Run a Hugo site from VS Code. Find any page, write without front matter in the way, see the real page as you type and publish with a button.",
 	"version": "0.0.0",
 	"publisher": "ChrisWiegman",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ChrisWiegman/vscode-hugo-manager.git"
+		"url": "git+https://github.com/ChrisWiegman/vscode-kana-cms.git"
 	},
-	"homepage": "https://github.com/ChrisWiegman/vscode-hugo-manager#readme",
+	"homepage": "https://github.com/ChrisWiegman/vscode-kana-cms#readme",
 	"bugs": {
-		"url": "https://github.com/ChrisWiegman/vscode-hugo-manager/issues"
+		"url": "https://github.com/ChrisWiegman/vscode-kana-cms/issues"
 	},
 	"engines": {
 		"vscode": "^1.151.0"
@@ -36,7 +36,7 @@
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": false,
-			"description": "Hugo Manager runs Hugo and Git in your site folder."
+			"description": "Kana CMS runs Hugo and Git in your site folder."
 		},
 		"virtualWorkspaces": false
 	},
@@ -44,20 +44,20 @@
 	"icon": "assets/icon.png",
 	"contributes": {
 		"configuration": {
-			"title": "Hugo Manager",
+			"title": "Kana CMS",
 			"properties": {
-				"hugoManager.hugoPath": {
+				"kanaCms.hugoPath": {
 					"type": "string",
 					"scope": "machine",
 					"default": "hugo",
 					"description": "Path to the hugo executable. Change it when hugo is not on your PATH."
 				},
-				"hugoManager.frontMatter.fold": {
+				"kanaCms.frontMatter.fold": {
 					"type": "boolean",
 					"default": true,
 					"description": "Fold the front matter when a page opens. The Details panel shows it instead."
 				},
-				"hugoManager.schedule.defaultTime": {
+				"kanaCms.schedule.defaultTime": {
 					"type": "string",
 					"scope": "resource",
 					"default": "",
@@ -65,13 +65,13 @@
 					"patternErrorMessage": "Use a 24-hour time, such as 08:00.",
 					"markdownDescription": "Time to start with when scheduling a page, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear."
 				},
-				"hugoManager.schedule.timeZone": {
+				"kanaCms.schedule.timeZone": {
 					"type": "string",
 					"scope": "resource",
 					"default": "",
 					"markdownDescription": "Time zone for dates, such as `America/Chicago`. When empty, it's the one in the site's `.hugo-tools.json` or Hugo config, or the one of this computer."
 				},
-				"hugoManager.schedule.days": {
+				"kanaCms.schedule.days": {
 					"type": "array",
 					"scope": "resource",
 					"default": [],
@@ -90,7 +90,7 @@
 					},
 					"markdownDescription": "Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts."
 				},
-				"hugoManager.publish.requiredFields": {
+				"kanaCms.publish.requiredFields": {
 					"type": "object",
 					"scope": "resource",
 					"default": {},
@@ -102,7 +102,7 @@
 					},
 					"markdownDescription": "Fields a page needs before it can be published, by section, such as `{ \"posts\": [\"tags\"] }`. Use `pages` for pages outside a section."
 				},
-				"hugoManager.publish.recommendedFields": {
+				"kanaCms.publish.recommendedFields": {
 					"type": "object",
 					"scope": "resource",
 					"default": {},
@@ -118,495 +118,495 @@
 		},
 		"commands": [
 			{
-				"command": "hugoManager.find",
+				"command": "kanaCms.find",
 				"title": "Find a Page",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(search)"
 			},
 			{
-				"command": "hugoManager.linkToPage",
+				"command": "kanaCms.linkToPage",
 				"title": "Link to Page",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(link)"
 			},
 			{
-				"command": "hugoManager.new",
+				"command": "kanaCms.new",
 				"title": "New Post",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(new-file)"
 			},
 			{
-				"command": "hugoManager.newOther",
+				"command": "kanaCms.newOther",
 				"title": "New Page or Other Content…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.groupBy",
+				"command": "kanaCms.groupBy",
 				"title": "Group By…",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(list-tree)"
 			},
 			{
-				"command": "hugoManager.showDetails",
+				"command": "kanaCms.showDetails",
 				"title": "Show Details",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(layout-sidebar-right)"
 			},
 			{
-				"command": "hugoManager.toggleFrontMatter",
+				"command": "kanaCms.toggleFrontMatter",
 				"title": "Toggle Front Matter",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(fold)"
 			},
 			{
-				"command": "hugoManager.write",
+				"command": "kanaCms.write",
 				"title": "Start Writing Mode",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.stopWriting",
+				"command": "kanaCms.stopWriting",
 				"title": "Leave Writing Mode",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.publish",
+				"command": "kanaCms.publish",
 				"title": "Publish…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.schedule",
+				"command": "kanaCms.schedule",
 				"title": "Schedule or Change Date…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.update",
+				"command": "kanaCms.update",
 				"title": "Update the Live Page…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.send",
+				"command": "kanaCms.send",
 				"title": "Send to the Site or Save Draft…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.revert",
+				"command": "kanaCms.revert",
 				"title": "Back to Draft…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.preview",
+				"command": "kanaCms.preview",
 				"title": "Open Hugo Preview to the Side",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(open-preview)"
 			},
 			{
-				"command": "hugoManager.openInBrowser",
+				"command": "kanaCms.openInBrowser",
 				"title": "Open Hugo Preview in Browser",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.openLive",
+				"command": "kanaCms.openLive",
 				"title": "Open on the Live Site",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(link-external)"
 			},
 			{
-				"command": "hugoManager.browseImages",
+				"command": "kanaCms.browseImages",
 				"title": "Browse Images",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(file-media)"
 			},
 			{
-				"command": "hugoManager.addImage",
+				"command": "kanaCms.addImage",
 				"title": "Add an Image from This Computer…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.fillDay",
+				"command": "kanaCms.fillDay",
 				"title": "Fill the Next Open Day…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.planPage",
+				"command": "kanaCms.planPage",
 				"title": "Pick a Day…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.skipDay",
+				"command": "kanaCms.skipDay",
 				"title": "Skip This Day",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(circle-slash)"
 			},
 			{
-				"command": "hugoManager.unskipDay",
+				"command": "kanaCms.unskipDay",
 				"title": "Don't Skip This Day",
-				"category": "Hugo Manager",
+				"category": "Kana CMS",
 				"icon": "$(circle-large-outline)"
 			},
 			{
-				"command": "hugoManager.releaseDay",
+				"command": "kanaCms.releaseDay",
 				"title": "Take Off the Plan",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.renameTerm",
+				"command": "kanaCms.renameTerm",
 				"title": "Rename a Tag or Category…",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.pin",
+				"command": "kanaCms.pin",
 				"title": "Pin to the Top",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			},
 			{
-				"command": "hugoManager.unpin",
+				"command": "kanaCms.unpin",
 				"title": "Unpin",
-				"category": "Hugo Manager"
+				"category": "Kana CMS"
 			}
 		],
 		"keybindings": [
 			{
-				"command": "hugoManager.new",
+				"command": "kanaCms.new",
 				"key": "shift+alt+n",
 				"mac": "cmd+alt+n",
-				"when": "hugoManager.hasSite"
+				"when": "kanaCms.hasSite"
 			},
 			{
-				"command": "hugoManager.find",
+				"command": "kanaCms.find",
 				"key": "shift+alt+p",
 				"mac": "cmd+alt+p",
-				"when": "hugoManager.hasSite"
+				"when": "kanaCms.hasSite"
 			},
 			{
-				"command": "hugoManager.linkToPage",
+				"command": "kanaCms.linkToPage",
 				"key": "shift+alt+l",
 				"mac": "cmd+alt+l",
-				"when": "editorTextFocus && hugoManager.isContent"
+				"when": "editorTextFocus && kanaCms.isContent"
 			},
 			{
-				"command": "hugoManager.browseImages",
+				"command": "kanaCms.browseImages",
 				"key": "shift+alt+m",
 				"mac": "cmd+alt+i",
-				"when": "editorTextFocus && hugoManager.isContent"
+				"when": "editorTextFocus && kanaCms.isContent"
 			},
 			{
-				"command": "hugoManager.preview",
+				"command": "kanaCms.preview",
 				"key": "ctrl+k v",
 				"mac": "cmd+k v",
-				"when": "editorFocus && hugoManager.isContent"
+				"when": "editorFocus && kanaCms.isContent"
 			},
 			{
-				"command": "hugoManager.preview",
+				"command": "kanaCms.preview",
 				"key": "ctrl+shift+v",
 				"mac": "cmd+shift+v",
-				"when": "editorFocus && hugoManager.isContent"
+				"when": "editorFocus && kanaCms.isContent"
 			}
 		],
 		"viewsContainers": {
 			"activitybar": [
 				{
-					"id": "hugoManager",
-					"title": "Hugo Manager",
+					"id": "kanaCms",
+					"title": "Kana CMS",
 					"icon": "assets/sidebar-icon.svg"
 				}
 			],
 			"secondarySidebar": [
 				{
-					"id": "hugoManagerDetails",
+					"id": "kanaCmsDetails",
 					"title": "Details",
 					"icon": "assets/details-icon.svg"
 				}
 			]
 		},
 		"views": {
-			"hugoManager": [
+			"kanaCms": [
 				{
-					"id": "hugoManager.content",
+					"id": "kanaCms.content",
 					"name": "Content",
-					"when": "hugoManager.hasSite",
+					"when": "kanaCms.hasSite",
 					"icon": "assets/sidebar-icon.svg"
 				},
 				{
-					"id": "hugoManager.plan",
+					"id": "kanaCms.plan",
 					"name": "Publishing",
-					"when": "hugoManager.hasSite && hugoManager.hasPlan",
+					"when": "kanaCms.hasSite && kanaCms.hasPlan",
 					"visibility": "collapsed",
 					"icon": "assets/sidebar-icon.svg"
 				}
 			],
-			"hugoManagerDetails": [
+			"kanaCmsDetails": [
 				{
 					"type": "webview",
-					"id": "hugoManager.details",
+					"id": "kanaCms.details",
 					"name": "Details",
-					"when": "hugoManager.hasSite",
+					"when": "kanaCms.hasSite",
 					"icon": "assets/details-icon.svg"
 				}
 			]
 		},
 		"viewsWelcome": [
 			{
-				"view": "hugoManager.content",
-				"contents": "Hugo Manager needs Hugo, which wasn't found on this computer.\n[Install Hugo](https://gohugo.io/installation/)\nIf it's already installed, say where it is.\n[Set the Path to Hugo](command:workbench.action.openSettings?%22hugoManager.hugoPath%22)",
-				"when": "hugoManager.hugoMissing"
+				"view": "kanaCms.content",
+				"contents": "Kana CMS needs Hugo, which wasn't found on this computer.\n[Install Hugo](https://gohugo.io/installation/)\nIf it's already installed, say where it is.\n[Set the Path to Hugo](command:workbench.action.openSettings?%22kanaCms.hugoPath%22)",
+				"when": "kanaCms.hugoMissing"
 			}
 		],
 		"menus": {
 			"commandPalette": [
 				{
-					"command": "hugoManager.find",
-					"when": "hugoManager.hasSite"
+					"command": "kanaCms.find",
+					"when": "kanaCms.hasSite"
 				},
 				{
-					"command": "hugoManager.linkToPage",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.linkToPage",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.new",
-					"when": "hugoManager.hasSite"
+					"command": "kanaCms.new",
+					"when": "kanaCms.hasSite"
 				},
 				{
-					"command": "hugoManager.newOther",
-					"when": "hugoManager.hasSite"
+					"command": "kanaCms.newOther",
+					"when": "kanaCms.hasSite"
 				},
 				{
-					"command": "hugoManager.groupBy",
-					"when": "hugoManager.hasSite"
+					"command": "kanaCms.groupBy",
+					"when": "kanaCms.hasSite"
 				},
 				{
-					"command": "hugoManager.showDetails",
-					"when": "hugoManager.hasSite"
+					"command": "kanaCms.showDetails",
+					"when": "kanaCms.hasSite"
 				},
 				{
-					"command": "hugoManager.toggleFrontMatter",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.toggleFrontMatter",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.write",
-					"when": "hugoManager.isContent && !inZenMode"
+					"command": "kanaCms.write",
+					"when": "kanaCms.isContent && !inZenMode"
 				},
 				{
-					"command": "hugoManager.stopWriting",
-					"when": "hugoManager.isContent && inZenMode"
+					"command": "kanaCms.stopWriting",
+					"when": "kanaCms.isContent && inZenMode"
 				},
 				{
-					"command": "hugoManager.publish",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.publish",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.schedule",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.schedule",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.update",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.update",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.send",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.send",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.revert",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.revert",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.preview",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.preview",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.openInBrowser",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.openInBrowser",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.openLive",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.openLive",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.browseImages",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.browseImages",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.addImage",
-					"when": "hugoManager.isContent && editorIsOpen"
+					"command": "kanaCms.addImage",
+					"when": "kanaCms.isContent && editorIsOpen"
 				},
 				{
-					"command": "hugoManager.fillDay",
-					"when": "hugoManager.hasPlan"
+					"command": "kanaCms.fillDay",
+					"when": "kanaCms.hasPlan"
 				},
 				{
-					"command": "hugoManager.planPage",
-					"when": "hugoManager.isContent && hugoManager.hasPlan"
+					"command": "kanaCms.planPage",
+					"when": "kanaCms.isContent && kanaCms.hasPlan"
 				},
 				{
-					"command": "hugoManager.skipDay",
+					"command": "kanaCms.skipDay",
 					"when": "false"
 				},
 				{
-					"command": "hugoManager.unskipDay",
+					"command": "kanaCms.unskipDay",
 					"when": "false"
 				},
 				{
-					"command": "hugoManager.releaseDay",
+					"command": "kanaCms.releaseDay",
 					"when": "false"
 				},
 				{
-					"command": "hugoManager.renameTerm",
-					"when": "hugoManager.hasSite"
+					"command": "kanaCms.renameTerm",
+					"when": "kanaCms.hasSite"
 				},
 				{
-					"command": "hugoManager.pin",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.pin",
+					"when": "kanaCms.isContent"
 				},
 				{
-					"command": "hugoManager.unpin",
-					"when": "hugoManager.isContent"
+					"command": "kanaCms.unpin",
+					"when": "kanaCms.isContent"
 				}
 			],
 			"view/title": [
 				{
-					"command": "hugoManager.find",
-					"when": "view == hugoManager.content",
+					"command": "kanaCms.find",
+					"when": "view == kanaCms.content",
 					"group": "navigation@1"
 				},
 				{
-					"command": "hugoManager.new",
-					"when": "view == hugoManager.content",
+					"command": "kanaCms.new",
+					"when": "view == kanaCms.content",
 					"group": "navigation@2"
 				},
 				{
-					"command": "hugoManager.groupBy",
-					"when": "view == hugoManager.content",
+					"command": "kanaCms.groupBy",
+					"when": "view == kanaCms.content",
 					"group": "navigation@3"
 				},
 				{
-					"command": "hugoManager.newOther",
-					"when": "view == hugoManager.content",
+					"command": "kanaCms.newOther",
+					"when": "view == kanaCms.content",
 					"group": "1_new"
 				},
 				{
-					"command": "hugoManager.renameTerm",
-					"when": "view == hugoManager.content",
+					"command": "kanaCms.renameTerm",
+					"when": "view == kanaCms.content",
 					"group": "2_terms"
 				}
 			],
 			"view/item/context": [
 				{
-					"command": "hugoManager.groupBy",
-					"when": "view == hugoManager.content && viewItem == type",
+					"command": "kanaCms.groupBy",
+					"when": "view == kanaCms.content && viewItem == type",
 					"group": "inline"
 				},
 				{
-					"command": "hugoManager.openLive",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.published/",
+					"command": "kanaCms.openLive",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.published/",
 					"group": "inline"
 				},
 				{
-					"command": "hugoManager.preview",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.(?!none)/",
+					"command": "kanaCms.preview",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.(?!none)/",
 					"group": "1_open@1"
 				},
 				{
-					"command": "hugoManager.openLive",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.published/",
+					"command": "kanaCms.openLive",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.published/",
 					"group": "1_open@2"
 				},
 				{
-					"command": "hugoManager.publish",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.draft/",
+					"command": "kanaCms.publish",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.draft/",
 					"group": "2_publish@1"
 				},
 				{
-					"command": "hugoManager.schedule",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.(draft|scheduled)/",
+					"command": "kanaCms.schedule",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.(draft|scheduled)/",
 					"group": "2_publish@2"
 				},
 				{
-					"command": "hugoManager.revert",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.(scheduled|published|expired)/",
+					"command": "kanaCms.revert",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.(scheduled|published|expired)/",
 					"group": "2_publish@3"
 				},
 				{
-					"command": "hugoManager.skipDay",
-					"when": "view == hugoManager.plan && viewItem == open",
+					"command": "kanaCms.skipDay",
+					"when": "view == kanaCms.plan && viewItem == open",
 					"group": "inline"
 				},
 				{
-					"command": "hugoManager.unskipDay",
-					"when": "view == hugoManager.plan && viewItem == skipped",
+					"command": "kanaCms.unskipDay",
+					"when": "view == kanaCms.plan && viewItem == skipped",
 					"group": "inline"
 				},
 				{
-					"command": "hugoManager.planPage",
-					"when": "view == hugoManager.plan && viewItem =~ /^plan\\.(draft|pencilled|scheduled)$/",
+					"command": "kanaCms.planPage",
+					"when": "view == kanaCms.plan && viewItem =~ /^plan\\.(draft|pencilled|scheduled)$/",
 					"group": "2_plan@1"
 				},
 				{
-					"command": "hugoManager.releaseDay",
-					"when": "view == hugoManager.plan && viewItem == plan.pencilled",
+					"command": "kanaCms.releaseDay",
+					"when": "view == kanaCms.plan && viewItem == plan.pencilled",
 					"group": "2_plan@2"
 				},
 				{
-					"command": "hugoManager.schedule",
-					"when": "view == hugoManager.plan && viewItem =~ /^plan\\.(draft|pencilled)$/",
+					"command": "kanaCms.schedule",
+					"when": "view == kanaCms.plan && viewItem =~ /^plan\\.(draft|pencilled)$/",
 					"group": "2_plan@3"
 				},
 				{
-					"command": "hugoManager.preview",
-					"when": "view == hugoManager.plan && viewItem =~ /^plan\\./",
+					"command": "kanaCms.preview",
+					"when": "view == kanaCms.plan && viewItem =~ /^plan\\./",
 					"group": "1_open@1"
 				},
 				{
-					"command": "hugoManager.planPage",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.draft/ && hugoManager.hasPlan",
+					"command": "kanaCms.planPage",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.draft/ && kanaCms.hasPlan",
 					"group": "2_publish@0"
 				},
 				{
-					"command": "hugoManager.pin",
-					"when": "view == hugoManager.content && viewItem =~ /^page\\.(?!.*pinned)/",
+					"command": "kanaCms.pin",
+					"when": "view == kanaCms.content && viewItem =~ /^page\\.(?!.*pinned)/",
 					"group": "3_pin"
 				},
 				{
-					"command": "hugoManager.unpin",
-					"when": "view == hugoManager.content && viewItem =~ /pinned$/",
+					"command": "kanaCms.unpin",
+					"when": "view == kanaCms.content && viewItem =~ /pinned$/",
 					"group": "3_pin"
 				}
 			],
 			"editor/context": [
 				{
-					"command": "hugoManager.browseImages",
-					"when": "hugoManager.isContent",
+					"command": "kanaCms.browseImages",
+					"when": "kanaCms.isContent",
 					"group": "1_modification@9"
 				},
 				{
-					"command": "hugoManager.addImage",
-					"when": "hugoManager.isContent",
+					"command": "kanaCms.addImage",
+					"when": "kanaCms.isContent",
 					"group": "1_modification@10"
 				}
 			],
 			"editor/title": [
 				{
-					"command": "hugoManager.preview",
-					"when": "hugoManager.isContent",
+					"command": "kanaCms.preview",
+					"when": "kanaCms.isContent",
 					"group": "navigation@1"
 				},
 				{
-					"command": "hugoManager.toggleFrontMatter",
-					"when": "hugoManager.isContent && activeEditor == workbench.editors.files.textFileEditor",
-					"group": "1_hugoManager@1"
+					"command": "kanaCms.toggleFrontMatter",
+					"when": "kanaCms.isContent && activeEditor == workbench.editors.files.textFileEditor",
+					"group": "1_kanaCms@1"
 				},
 				{
-					"command": "hugoManager.write",
-					"when": "hugoManager.isContent && !inZenMode && activeEditor == workbench.editors.files.textFileEditor",
-					"group": "1_hugoManager@2"
+					"command": "kanaCms.write",
+					"when": "kanaCms.isContent && !inZenMode && activeEditor == workbench.editors.files.textFileEditor",
+					"group": "1_kanaCms@2"
 				},
 				{
-					"command": "hugoManager.stopWriting",
-					"when": "hugoManager.isContent && inZenMode",
-					"group": "1_hugoManager@2"
+					"command": "kanaCms.stopWriting",
+					"when": "kanaCms.isContent && inZenMode",
+					"group": "1_kanaCms@2"
 				},
 				{
-					"command": "hugoManager.showDetails",
-					"when": "hugoManager.isContent && !hugoManager.detailsOpen",
+					"command": "kanaCms.showDetails",
+					"when": "kanaCms.isContent && !kanaCms.detailsOpen",
 					"group": "navigation@2"
 				}
 			]

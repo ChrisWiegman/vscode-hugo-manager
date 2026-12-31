@@ -54,7 +54,7 @@ function pickPage(store: SiteStore, options: { placeholder: string; value?: stri
 			if (button === OPEN_LIVE) {
 				void vscode.env.openExternal(vscode.Uri.parse(item.page.permalink));
 			} else {
-				void vscode.commands.executeCommand("hugoManager.preview", vscode.Uri.file(item.page.file));
+				void vscode.commands.executeCommand("kanaCms.preview", vscode.Uri.file(item.page.file));
 			}
 		});
 		picker.onDidAccept(() => {

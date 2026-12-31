@@ -51,7 +51,7 @@ export class ImageBrowser implements vscode.Disposable {
 		this.panel?.dispose();
 
 		const folders = [...store.config.assetDirs, ...store.config.staticDirs].map((dir) => vscode.Uri.file(path.resolve(store.root, dir)));
-		const panel = vscode.window.createWebviewPanel("hugoManager.images", "Images", vscode.ViewColumn.Active, {
+		const panel = vscode.window.createWebviewPanel("kanaCms.images", "Images", vscode.ViewColumn.Active, {
 			enableScripts: true,
 			localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview"), vscode.Uri.file(path.dirname(request.file)), ...folders],
 		});

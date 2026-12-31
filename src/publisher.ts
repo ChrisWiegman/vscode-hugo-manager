@@ -89,7 +89,7 @@ interface Result {
 
 const NO_BUILD_KEY = "toldAboutBuilds";
 const MOVED_KEY = "movedFrom";
-const DIFF_SCHEME = "hugo-manager-diff";
+const DIFF_SCHEME = "kana-cms-diff";
 const LINKS_KEY = "linksUpdatedFor";
 
 /** What the button for keeping a draft online says. */

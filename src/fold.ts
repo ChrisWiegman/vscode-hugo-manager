@@ -46,7 +46,7 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 
 		editor.setDecorations(this.dimmed, [editor.document.lineAt(0).range]);
 
-		if (this.done.has(key) || !vscode.workspace.getConfiguration("hugoManager").get("frontMatter.fold", true)) return;
+		if (this.done.has(key) || !vscode.workspace.getConfiguration("kanaCms").get("frontMatter.fold", true)) return;
 
 		// The error is easier to fix when it can be seen
 		if (matter.error || matter.endLine === 0) {

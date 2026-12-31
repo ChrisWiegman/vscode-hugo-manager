@@ -4,7 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import { configFiles, Page, parseList, runHugo, SiteConfig } from "./site";
 
-const PREFIX = "hugo-manager-";
+const PREFIX = "kana-cms-";
 const OWNER_FILE = "owner.json";
 const WATCH_DELAY_MS = 600;
 

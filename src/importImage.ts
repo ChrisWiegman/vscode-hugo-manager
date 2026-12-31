@@ -7,7 +7,7 @@ import { IMAGE_FILE, markdownImage } from "./images";
 import { SiteManager, SiteStore } from "./siteStore";
 
 const IMPORTER_EXTENSION = "ChrisWiegman.vscode-hugo-image-importer";
-const KIND = vscode.DocumentDropOrPasteEditKind.Empty.append("hugoManager", "image");
+const KIND = vscode.DocumentDropOrPasteEditKind.Empty.append("kanaCms", "image");
 const TYPES: Record<string, string> = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif", "image/avif": ".avif", "image/svg+xml": ".svg" };
 
 function settingsFor(pageFile: string): ImportSettings {

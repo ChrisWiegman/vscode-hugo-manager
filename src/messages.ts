@@ -159,6 +159,6 @@ export interface ShareCard {
 export type FromPreview = { type: "ready" } | { type: "card" } | { type: "link"; url: string } | { type: "button"; id: string } | { type: "source"; blocks: Block[] };
 
 /** Between the preview and the script that runs inside the site. */
-export type ToFrame = { hugoManager: "scroll"; blocks: Block[] } | { hugoManager: "theme"; theme: string };
+export type ToFrame = { kanaCms: "scroll"; blocks: Block[] } | { kanaCms: "theme"; theme: string };
 
-export type FromFrame = { hugoManager: "ready"; hasThemes: boolean } | { hugoManager: "link"; url: string } | { hugoManager: "source"; blocks: Block[] };
+export type FromFrame = { kanaCms: "ready"; hasThemes: boolean } | { kanaCms: "link"; url: string } | { kanaCms: "source"; blocks: Block[] };

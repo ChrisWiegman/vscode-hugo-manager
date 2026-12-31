@@ -22,7 +22,7 @@ const MAX_WAIT_MS = 24 * 24 * 60 * 60_000;
 export type Backup = "local" | "changed" | "saved";
 
 export function hugoPath(): string {
-	return vscode.workspace.getConfiguration("hugoManager").get<string>("hugoPath") || "hugo";
+	return vscode.workspace.getConfiguration("kanaCms").get<string>("hugoPath") || "hugo";
 }
 
 /** What is known about 1 site. Hugo is asked again after a file changes. */
@@ -125,7 +125,7 @@ export class SiteStore implements vscode.Disposable {
 	}
 
 	setting(name: string): unknown {
-		return vscode.workspace.getConfiguration("hugoManager", vscode.Uri.file(this.root)).get(name);
+		return vscode.workspace.getConfiguration("kanaCms", vscode.Uri.file(this.root)).get(name);
 	}
 
 	/** Waits until the site has been read at least once. */
@@ -318,9 +318,9 @@ export class SiteManager implements vscode.Disposable {
 			}),
 			vscode.workspace.onDidChangeWorkspaceFolders(() => void this.find()),
 			vscode.workspace.onDidChangeConfiguration((event) => {
-				if (event.affectsConfiguration("hugoManager.hugoPath")) {
+				if (event.affectsConfiguration("kanaCms.hugoPath")) {
 					void this.active?.refresh(true);
-				} else if (event.affectsConfiguration("hugoManager") && this.active) {
+				} else if (event.affectsConfiguration("kanaCms") && this.active) {
 					this.changed.fire(this.active);
 				}
 			}),
@@ -357,7 +357,7 @@ export class SiteManager implements vscode.Disposable {
 			if (root) this.activate(this.store(root));
 		}
 
-		await vscode.commands.executeCommand("setContext", "hugoManager.hasSite", this.active !== undefined);
+		await vscode.commands.executeCommand("setContext", "kanaCms.hasSite", this.active !== undefined);
 	}
 
 	/** The site a file belongs to. */
@@ -387,7 +387,7 @@ export class SiteManager implements vscode.Disposable {
 		if (store === this.active) return;
 
 		this.active = store;
-		void vscode.commands.executeCommand("setContext", "hugoManager.hasSite", true);
+		void vscode.commands.executeCommand("setContext", "kanaCms.hasSite", true);
 		this.changed.fire(store);
 		void store.ready();
 	}

@@ -11,14 +11,14 @@ import { listImages } from "../../src/images";
 import type { FromDetails } from "../../src/messages";
 import { SiteStore } from "../../src/siteStore";
 
-const EXTENSION_ID = "chriswiegman.vscode-hugo-manager";
+const EXTENSION_ID = "chriswiegman.vscode-kana-cms";
 
 suite("Extension", () => {
 	let api: TestApi & Exports;
 	let root: string;
 
 	const git = (...args: string[]): string => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-	const run = (name: string, ...args: unknown[]): Thenable<unknown> => vscode.commands.executeCommand(`hugoManager.${name}`, ...args);
+	const run = (name: string, ...args: unknown[]): Thenable<unknown> => vscode.commands.executeCommand(`kanaCms.${name}`, ...args);
 	const active = (): vscode.TextEditor => vscode.window.activeTextEditor!;
 	const relative = (): string => path.relative(root, active().document.uri.fsPath).replaceAll("\\", "/");
 
@@ -145,7 +145,7 @@ suite("Extension", () => {
 
 		const file = document.uri.fsPath;
 
-		const settings = vscode.workspace.getConfiguration("hugoManager");
+		const settings = vscode.workspace.getConfiguration("kanaCms");
 
 		await run("schedule");
 		assert.strictEqual(api.publisher.cardFor(file)?.calendar?.time, "08:00");

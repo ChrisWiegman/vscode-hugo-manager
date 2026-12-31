@@ -248,7 +248,7 @@ export class Preview implements vscode.Disposable {
 
 	private createPanel(): void {
 		const panel = vscode.window.createWebviewPanel(
-			"hugoManager.preview",
+			"kanaCms.preview",
 			"Hugo Preview",
 			{ viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
 			{ enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview")] },
@@ -271,7 +271,7 @@ export class Preview implements vscode.Disposable {
 			} else if (message.id === "install") {
 				void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
 			} else {
-				void vscode.commands.executeCommand("workbench.action.openSettings", "hugoManager.hugoPath");
+				void vscode.commands.executeCommand("workbench.action.openSettings", "kanaCms.hugoPath");
 			}
 		});
 		panel.onDidDispose(() => {

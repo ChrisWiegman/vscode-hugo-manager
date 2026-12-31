@@ -13,7 +13,7 @@ type Node =
 	| { kind: "slot"; id: string; slot: Slot; parent: Node }
 	| { kind: "page"; id: string; page: SitePage; day?: Day; double: boolean; parent: Node };
 
-const MIME = "application/vnd.code.tree.hugomanager.plan";
+const MIME = "application/vnd.code.tree.kanacms.plan";
 const SKIPPED_KEY = "skippedDays";
 
 export interface PlanActions {
@@ -34,7 +34,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 	private roots: Node[] = [];
 
 	constructor(private readonly sites: SiteManager, private readonly state: vscode.Memento, private readonly actions: PlanActions) {
-		this.view = vscode.window.createTreeView("hugoManager.plan", { treeDataProvider: this, dragAndDropController: this });
+		this.view = vscode.window.createTreeView("kanaCms.plan", { treeDataProvider: this, dragAndDropController: this });
 		this.disposables.push(this.view, sites.onDidChange((store) => this.update(store)));
 	}
 
@@ -65,7 +65,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 		// Someone who posts now and then, without scheduling, never needs to see this
 		const isUseful = plan !== undefined && (store.rhythmOf(store.mainType) !== undefined || plan.ahead > 0 || plan.weeks.some((week) => week.slots.some((slot) => slot.pencilled.length > 0)));
 
-		void vscode.commands.executeCommand("setContext", "hugoManager.hasPlan", isUseful);
+		void vscode.commands.executeCommand("setContext", "kanaCms.hasPlan", isUseful);
 		this.roots = plan && isUseful ? this.build(store, plan) : [];
 		this.view.message = plan?.coveredUntil ? `Planned until ${namedDay(plan.coveredUntil)}.` : plan?.nextOpen ? `Next open day: ${namedDay(plan.nextOpen)}.` : undefined;
 		this.changed.fire();
@@ -129,7 +129,7 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 			item.description = namedDay(slot.day);
 			item.iconPath = new vscode.ThemeIcon(slot.skipped ? "circle-slash" : "circle-large-outline", new vscode.ThemeColor("disabledForeground"));
 			item.contextValue = slot.skipped ? "skipped" : "open";
-			item.command = { command: "hugoManager.fillDay", title: "Fill This Day", arguments: [node] };
+			item.command = { command: "kanaCms.fillDay", title: "Fill This Day", arguments: [node] };
 			item.accessibilityInformation = { label: `${namedDay(slot.day)}, ${slot.skipped ? "skipped" : "open"}` };
 
 			return item;

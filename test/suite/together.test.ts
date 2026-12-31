@@ -6,7 +6,7 @@ import type { TestApi } from "../../src/extension";
 import { pageStats } from "../../src/stats";
 
 const NAMES = {
-	manager: "chriswiegman.vscode-hugo-manager",
+	cms: "chriswiegman.vscode-kana-cms",
 	linker: "chriswiegman.vscode-hugo-linker",
 	importer: "chriswiegman.vscode-hugo-image-importer",
 	counter: "chriswiegman.cw-markdown-word-count",
@@ -34,7 +34,7 @@ suite("All 4 extensions together", () => {
 		if (Object.values(NAMES).some((name) => !vscode.extensions.getExtension(name))) this.skip();
 
 		await Promise.all(Object.values(NAMES).map((name) => vscode.extensions.getExtension(name)!.activate()));
-		api = vscode.extensions.getExtension<TestApi>(NAMES.manager)!.exports;
+		api = vscode.extensions.getExtension<TestApi>(NAMES.cms)!.exports;
 		root = fs.realpathSync(vscode.workspace.workspaceFolders![0].uri.fsPath);
 		await api.sites.current!.ready();
 		uri = vscode.Uri.file(api.sites.current!.pages.find((page) => page.title === "Post 1")!.file);
@@ -79,7 +79,7 @@ suite("All 4 extensions together", () => {
 		edit.insert(uri, new vscode.Position(2, 0), "images:\n  -\n");
 		await vscode.workspace.applyEdit(edit);
 
-		if (!folded()) await vscode.commands.executeCommand("hugoManager.toggleFrontMatter");
+		if (!folded()) await vscode.commands.executeCommand("kanaCms.toggleFrontMatter");
 
 		await until(folded, "fold");
 

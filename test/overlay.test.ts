@@ -76,22 +76,22 @@ describe("Overlay", () => {
 
 	(process.platform === "win32" ? it.skip : it)("cleans up after a window that crashed, and only then", async () => {
 		const make = (name: string, owner: object) => write(root, { [`${name}/owner.json`]: JSON.stringify(owner) });
-		const crashed = path.join(root, "hugo-manager-crashed");
+		const crashed = path.join(root, "kana-cms-crashed");
 		const server = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", crashed]);
 		const unrelated = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "something else"]);
 		const exited = new Promise((resolve) => server.on("exit", resolve));
 
 		await new Promise((resolve) => setTimeout(resolve, 100));
-		make("hugo-manager-crashed", { pid: 99999999, server: server.pid });
-		make("hugo-manager-reused", { pid: 99999999, server: unrelated.pid });
-		make("hugo-manager-open", { pid: process.pid });
-		make("hugo-manager-unknown", {});
-		fs.rmSync(path.join(root, "hugo-manager-unknown", "owner.json"));
+		make("kana-cms-crashed", { pid: 99999999, server: server.pid });
+		make("kana-cms-reused", { pid: 99999999, server: unrelated.pid });
+		make("kana-cms-open", { pid: process.pid });
+		make("kana-cms-unknown", {});
+		fs.rmSync(path.join(root, "kana-cms-unknown", "owner.json"));
 
 		assert.strictEqual(cleanUp(root), 2);
 		await exited;
 		assert.strictEqual(unrelated.exitCode, null);
 		unrelated.kill();
-		assert.deepStrictEqual(fs.readdirSync(root).sort(), ["hugo-manager-open", "hugo-manager-unknown"]);
+		assert.deepStrictEqual(fs.readdirSync(root).sort(), ["kana-cms-open", "kana-cms-unknown"]);
 	});
 });

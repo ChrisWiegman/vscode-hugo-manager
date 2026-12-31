@@ -1,28 +1,28 @@
-# Hugo Manager — Plan · 30 Dec, 2026
+# Kana CMS — Plan · 30 Dec, 2026
 
-**Hugo Manager turns VS Code into a CMS for Hugo sites.** Pick a content type, write without front matter in the way, fill in the details beside the editor, see the real page as you type and publish with a button.
+**Kana CMS turns VS Code into a CMS for Hugo sites.** Pick a content type, write without front matter in the way, fill in the details beside the editor, see the real page as you type and publish with a button.
 
-**The roadmap is built, but Hugo Manager isn't released yet.** [What to build next](#what-to-build-next) says what's left. The rest records the design and the original acceptance tests.
+**The roadmap is built, but Kana CMS isn't released yet.** [What to build next](#what-to-build-next) says what's left. The rest records the design and the original acceptance tests.
 
 ## What to build next
 
-**Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. Hugo Manager is still at 0.0.0, with 37 changelog entries waiting. In order:
+**Test it, then release it.** All 4 stages of the roadmap are built, apart from the leftovers listed under each. Kana CMS is still at 0.0.0, with 37 changelog entries waiting. In order:
 
 1. **Try what tests can't.** Use the [list below](#to-try-by-hand).
 2. **Write 2 weeks of real posts with it.** The risky cases in [P0](#p0-make-every-publish-safe-and-predictable) now run as a test in seconds. What a test can't say is whether it feels right.
 3. ~~Test 10 other sites.~~ Done on 30 Dec, 2026 with 11. [The results](#the-other-sites) are in step 4.
 4. **Release 0.1.0** on the Marketplace, after checking that its trusted publishing policy is there. Release Hugo Image Importer and Markdown Word Count around the same time.
-5. **Then the pack** in its own repository, the blog's recommendations and the `hugo-vscode` scaffold, which need Hugo Manager on the Marketplace.
+5. **Then the pack** in its own repository, the blog's recommendations and the `hugo-vscode` scaffold, which need Kana CMS on the Marketplace.
 
 ### Where each repository stands
 
-As of 30 Dec, 2026, 3 repositories have something to release:
+As of 31 Dec, 2026, 4 repositories have something to release:
 
 | Repository | State |
 |---|---|
-| vscode-hugo-manager | On GitHub, with its tests passing there. Never released |
+| vscode-kana-cms | On GitHub, with its tests passing there. Never released |
 | hugo-tools | Released as 0.6.2. Only tests and docs since |
-| vscode-hugo-linker | Released as 0.2.0: finds a site's own tools, lists posts first and uses Hugo Manager's pages |
+| vscode-hugo-linker | Released as 0.2.0: finds a site's own tools, lists posts first and uses Kana CMS's pages. **1 change waits:** it looks for Kana CMS by its new name, so release it along with Kana CMS |
 | vscode-hugo-image-importer | Released as 0.3.0. **3 new features wait:** nested fields, a size warning and an import command |
 | vscode-markdown-word-count | Released as 0.8.0. **1 new feature waits:** sharing its count |
 | kana-hugo-theme | Released as 4.1.0 |
@@ -30,7 +30,7 @@ As of 30 Dec, 2026, 3 repositories have something to release:
 
 ### To try by hand
 
-- **Paste an image** from the clipboard and check that Hugo Manager handles it, not VS Code's own Markdown paste.
+- **Paste an image** from the clipboard and check that Kana CMS handles it, not VS Code's own Markdown paste.
 - **Writing mode,** with and without the preview open. Leave it and check that the layout is back.
 - **The preview panel inside VS Code.** Scrolling, sizes and the card were tested in a separate browser.
 - **Check the Live Page after signing in to GitHub.** The blog's repository is private, so without signing in the build shows as unknown.
@@ -40,7 +40,7 @@ As of 30 Dec, 2026, 3 repositories have something to release:
 
 **A post dated 08:00 in Chicago appears 4 to 9.5 hours later.** From 19 Dec to 30 Dec, 2026, GitHub started the 14:00 UTC run between 17:57 and 23:33 UTC. The workflow now asks for 08:00 in Chicago all year, which fixes the hour but not the delay.
 
-**To decide:** accept it, or start the build from something other than GitHub's schedule. Hugo Manager says a page is due, not published, until the build has had 12 hours to run or the live check has seen the page.
+**To decide:** accept it, or start the build from something other than GitHub's schedule. Kana CMS says a page is due, not published, until the build has had 12 hours to run or the live check has seen the page.
 
 ### Content to fix on the blog
 
@@ -63,7 +63,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 
 **Built, and proven over 2 simulated weeks.**
 
-**Hugo Manager owns the confirmation and recovery:**
+**Kana CMS owns the confirmation and recovery:**
 
 - **1 confirmation shows everything:** the URL, date, time zone, files with their changes and any commits that go along. It asks again if more would change than it showed.
 - **Unfinished work never rides along.** It stops when a page with a repaired link holds other changes, and leaves out changed images that other pages use. What was staged stays staged.
@@ -72,7 +72,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 - **Nothing is overwritten** when a draft is made, and images stay inside the site.
 - **A date that passed isn't proof.** Neither is a push. Only the live page is.
 
-**Hugo Manager and hugo-tools agree on what gets written:**
+**Kana CMS and hugo-tools agree on what gets written:**
 
 - **Time zones and days** come from the settings, then `.hugo-tools.json`, then Hugo and the newest posts. The blog sets `America/Chicago`.
 - **File names, drafts and dates** are checked against the same examples in both projects.
@@ -87,11 +87,11 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 **How it's proven:**
 
 - **2 weeks of posts across a new year** run inside VS Code on every test run, with a local remote. They include a simultaneous taxonomy commit, a refused push, someone else pushing first, an unsaved backlink and a move from December to January. Staged and unstaged work elsewhere stays exactly as it was.
-- **Hugo Manager and `hugo-publish` agree.** On a copy of the blog, the same draft gets the same fields, text, file and address from both. A build 1 minute before 08:00 leaves it out, and 1 minute after has it.
+- **Kana CMS and `hugo-publish` agree.** On a copy of the blog, the same draft gets the same fields, text, file and address from both. A build 1 minute before 08:00 leaves it out, and 1 minute after has it.
 - **Both projects share examples** for file names, drafts, empty placeholders and dates, in `test/fixtures` here and `src/fixtures` in hugo-tools. Change them in both.
 - **It found a bug, now fixed:** **Send** left out text that wasn't saved yet, but said it was sent.
 
-**Passed when** 2 weeks of publishing on a disposable Git remote preserve unrelated edits and staging, even with a simultaneous taxonomy commit, a rejected push, an unsaved backlink and a December-to-January move. Run the same draft through Manager and the CLI in separate copies. Compare fields, body, destination, resulting Hugo URL and inclusion in a production build before and after the scheduled instant.
+**Passed when** 2 weeks of publishing on a disposable Git remote preserve unrelated edits and staging, even with a simultaneous taxonomy commit, a rejected push, an unsaved backlink and a December-to-January move. Run the same draft through Kana CMS and the CLI in separate copies. Compare fields, body, destination, resulting Hugo URL and inclusion in a production build before and after the scheduled instant.
 
 ### P1. Plan the week and catch unfinished work
 
@@ -130,7 +130,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 **Built:**
 
 - **Check the Live Page** compares the public page with the text that was sent, and shows the build apart from it. It only looks when asked, and says unknown when it can't tell. Comparing 730 built pages with their source gave no false alarms.
-- **Hugo Linker reads Hugo Manager's pages** through a versioned, read-only index, so Hugo runs once. It still works alone.
+- **Hugo Linker reads Kana CMS's pages** through a versioned, read-only index, so Hugo runs once. It still works alone.
 - **Nothing leaks early.** In a production build of a copy of the blog, neither scheduled posts nor drafts showed up in any of the 1,639 HTML, feed, sitemap, search and Markdown files. Every published page had the right canonical address.
 - **Book imports stay out of the way.** `hugo-import-books` keeps fields edited by hand. New books and covers show up by themselves and are never sent along with a post.
 - **Redirects work.** In a build of the blog on 30 Dec, 2026, all 14 rules led somewhere, none hid a page and none led to another redirect.
@@ -145,7 +145,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 
 ### How to verify each release
 
-Keep fixed-clock tests for Chicago winter and summer, travel, midnight, leap days and year changes. Use small shared fixtures for the CLI and Manager, the real blog for read-only corpus tests, and temporary copies with local bare remotes for publishing. Exercise missing dependencies and a site without Git, scheduled builds or hugo-tools. Run both projects' unit tests, Manager's VS Code integration suite and the original cross-theme checks. Never publish a test post to the blog.
+Keep fixed-clock tests for Chicago winter and summer, travel, midnight, leap days and year changes. Use small shared fixtures for the CLI and Kana CMS, the real blog for read-only corpus tests, and temporary copies with local bare remotes for publishing. Exercise missing dependencies and a site without Git, scheduled builds or hugo-tools. Run both projects' unit tests, Kana CMS's VS Code integration suite and the original cross-theme checks. Never publish a test post to the blog.
 
 ## Hugo does the work, with no setup
 
@@ -423,7 +423,7 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 
 - Fold once on open. If someone unfolds it, leave it open for that session.
 - **Toggle Front Matter** is a command, also in the editor's **…** menu. The arrow beside the folded line does the same.
-- The `hugoManager.frontMatter.fold` setting turns it off.
+- The `kanaCms.frontMatter.fold` setting turns it off.
 - If the front matter can't be parsed, unfold it and show the error in the panel. Never edit it.
 
 **Known risk:** VS Code has had [reports of folds reopening](https://github.com/microsoft/vscode/issues/170352) when lines are added or removed inside them from elsewhere. Adding a tag in the Details panel does exactly that, so the extension folds again after an edit that opened the fold. It mustn't flicker or move the cursor.
@@ -513,7 +513,7 @@ The site's `permalinks` settings say which fields matter. Hugo's own list gives 
 - **Match the other extensions:** TypeScript, Mocha, ESLint, Changie, the same release workflow and a `CLAUDE.md`.
 - **1 difference:** this needs YAML and TOML parsers, so it also needs esbuild to bundle them.
 - **Reuse:** site detection and `hugo list all` parsing from Hugo Linker. Date, slug and publish checks from `hugo-tools`. Use shared fixtures to catch differences before extracting common code.
-- **Trusted workspaces only,** because it runs Hugo. The path to Hugo (`hugoManager.hugoPath`) is a user setting that a site can't change.
+- **Trusted workspaces only,** because it runs Hugo. The path to Hugo (`kanaCms.hugoPath`) is a user setting that a site can't change.
 - **The Details panel** follows the VS Code theme, works by keyboard and loads nothing from the internet. The preview loads whatever the site does.
 
 ## Original milestones and acceptance tests
@@ -648,19 +648,19 @@ Multilingual support and Codespaces or SSH preview remain follow-up work.
 
 ## The extension pack
 
-A pack is only a Marketplace listing that installs other extensions, so each stays useful by itself. **It waits until Hugo Manager is on the Marketplace.**
+A pack is only a Marketplace listing that installs other extensions, so each stays useful by itself. **It waits until Kana CMS is on the Marketplace.**
 
-**It gets its own repository,** `vscode-hugo-pack`, with a `package.json`, a README, an icon and the release workflow. It has its own version and changelog, and that workflow publishes 1 extension per repository. Making Hugo Manager the pack would force the others on everyone who installs it.
+**It gets its own repository,** `vscode-hugo-pack`, with a `package.json`, a README, an icon and the release workflow. It has its own version and changelog, and that workflow publishes 1 extension per repository. Making Kana CMS the pack would force the others on everyone who installs it.
 
 | Extension | Responsibility | Done | What's left |
 |---|---|---|---|
-| Hugo Manager | Own the site index, editorial workflow and searchable link picker. Paste images | Shares a versioned, read-only index with change notifications | Release it |
-| Hugo Linker | Suggest pages while typing a link | Uses Manager's index, finds a site's own tools, ignores what builds write and lists posts first | |
-| Hugo Image Importer | Import dropped images. Manager leaves drops to it when both are installed | Same names and folders as Manager. Fills in nested fields, warns above 25 MB and has an import command others can call | Release it |
+| Kana CMS | Own the site index, editorial workflow and searchable link picker. Paste images | Shares a versioned, read-only index with change notifications | Release it |
+| Hugo Linker | Suggest pages while typing a link | Uses Kana CMS's index, finds a site's own tools, ignores what builds write and lists posts first | |
+| Hugo Image Importer | Import dropped images. Kana CMS leaves drops to it when both are installed | Same names and folders as Kana CMS. Fills in nested fields, warns above 25 MB and has an import command others can call | Release it |
 | Markdown Word Count | Count prose and fields | Reads TOML front matter and skips shortcodes. Details uses its count, and counts for itself without it | Release it |
 | Code Spell Checker | Optional spelling help the blog already recommends | | Respect existing dictionaries and allow it to be disabled |
 
-**Pasting belongs to Hugo Manager,** as the importer never had it. That way an image is never added twice.
+**Pasting belongs to Kana CMS,** as the importer never had it. That way an image is never added twice.
 
 **When the pack is ready:**
 

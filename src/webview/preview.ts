@@ -21,7 +21,7 @@ const message = h("div", { class: "message", role: "status", hidden: true });
 const stage = h("div", { class: "stage", hidden: true });
 let frame: HTMLIFrameElement | undefined;
 let shown: string | undefined;
-let place: Extract<ToFrame, { hugoManager: "scroll" }> | undefined;
+let place: Extract<ToFrame, { kanaCms: "scroll" }> | undefined;
 
 function choice(label: string, key: "size" | "theme", options: [string, string][], changed: () => void): HTMLSelectElement {
 	const select = h("select", { "aria-label": label, title: label, change: () => {
@@ -36,7 +36,7 @@ function choice(label: string, key: "size" | "theme", options: [string, string][
 }
 
 const size = choice("Size of the page", "size", [["", "Fit"], ["phone", "Phone"], ["tablet", "Tablet"], ["desktop", "Desktop"]], () => resize());
-const theme = choice("Colors of the page", "theme", [["", "Automatic"], ["light", "Light"], ["dark", "Dark"]], () => toFrame({ hugoManager: "theme", theme: choices.theme }));
+const theme = choice("Colors of the page", "theme", [["", "Automatic"], ["light", "Light"], ["dark", "Dark"]], () => toFrame({ kanaCms: "theme", theme: choices.theme }));
 const cardButton = h("button", { class: "secondary", title: "Show how a link to this page looks on other sites", click: () => {
 	choices.card = !choices.card;
 	vscode.setState(choices);
@@ -91,7 +91,7 @@ function resize(): void {
 new ResizeObserver(resize).observe(stage);
 
 function fromFrame(data: Partial<FromFrame> | undefined): void {
-	switch (data?.hugoManager) {
+	switch (data?.kanaCms) {
 		case "link":
 			if (typeof data.url === "string") vscode.postMessage({ type: "link", url: data.url });
 
@@ -103,7 +103,7 @@ function fromFrame(data: Partial<FromFrame> | undefined): void {
 		case "ready":
 			theme.hidden = !data.hasThemes;
 
-			if (choices.theme && data.hasThemes) toFrame({ hugoManager: "theme", theme: choices.theme });
+			if (choices.theme && data.hasThemes) toFrame({ kanaCms: "theme", theme: choices.theme });
 
 			// Hugo's reload keeps its own place, so only a new page needs one
 			if (place) toFrame(place);
@@ -124,7 +124,7 @@ window.addEventListener("message", ({ data, source }: MessageEvent<ToPreview | F
 	if (!("type" in data)) return;
 
 	if (data.type === "scroll") {
-		place = { hugoManager: "scroll", blocks: data.blocks };
+		place = { kanaCms: "scroll", blocks: data.blocks };
 		toFrame(place);
 
 		return;

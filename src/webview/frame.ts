@@ -140,7 +140,7 @@ addEventListener("click", (event) => {
 	if (link.getAttribute("href")?.startsWith("#") || (url.hash && url.origin === location.origin && url.pathname === location.pathname)) return;
 
 	event.preventDefault();
-	send({ hugoManager: "link", url: url.href });
+	send({ kanaCms: "link", url: url.href });
 });
 
 addEventListener("dblclick", (event) => {
@@ -151,18 +151,18 @@ addEventListener("dblclick", (event) => {
 	const at = inside < 0 ? before : inside;
 
 	// Those before it are for text that isn't written in the page itself
-	send({ hugoManager: "source", blocks: blocks.slice(Math.max(0, at - 4), at + 1).reverse().map(({ key, isHeading, nth }) => ({ key, isHeading, nth })) });
+	send({ kanaCms: "source", blocks: blocks.slice(Math.max(0, at - 4), at + 1).reverse().map(({ key, isHeading, nth }) => ({ key, isHeading, nth })) });
 });
 
 addEventListener("message", ({ data, source }: MessageEvent<ToFrame>) => {
 	if (source !== parent) return;
 
-	if (data.hugoManager === "scroll") scrollToBlock(data.blocks);
+	if (data.kanaCms === "scroll") scrollToBlock(data.blocks);
 
-	if (data.hugoManager === "theme") setTheme(data.theme);
+	if (data.kanaCms === "theme") setTheme(data.theme);
 });
 
-const ready = (): void => send({ hugoManager: "ready", hasThemes: hasThemes() });
+const ready = (): void => send({ kanaCms: "ready", hasThemes: hasThemes() });
 
 if (document.readyState === "complete") {
 	ready();

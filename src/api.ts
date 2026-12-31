@@ -21,7 +21,7 @@ export interface IndexedPage {
  * What other extensions get from `extension.exports.getApi(1)`. It can only be read. Fields can be added to
  * this version, and anything else that changes gets a new one.
  */
-export interface HugoManagerApi {
+export interface KanaCmsApi {
 	readonly version: 1;
 	/** Pages of the site a file belongs to, newest first, or undefined when it isn't part of one. */
 	getPages(file: vscode.Uri): Promise<readonly IndexedPage[] | undefined>;
@@ -30,8 +30,8 @@ export interface HugoManagerApi {
 }
 
 export interface Exports {
-	getApi(version: 1): HugoManagerApi;
-	getApi(version: number): HugoManagerApi | undefined;
+	getApi(version: 1): KanaCmsApi;
+	getApi(version: number): KanaCmsApi | undefined;
 }
 
 export function makeExports(sites: SiteManager, disposables: vscode.Disposable[]): Exports {
@@ -40,7 +40,7 @@ export function makeExports(sites: SiteManager, disposables: vscode.Disposable[]
 
 	disposables.push(changed, sites.onDidChange(() => changed.fire()));
 
-	const api: HugoManagerApi = Object.freeze({
+	const api: KanaCmsApi = Object.freeze({
 		version: 1 as const,
 		onDidChange: changed.event,
 		async getPages(file: vscode.Uri) {

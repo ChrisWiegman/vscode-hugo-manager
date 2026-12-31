@@ -42,7 +42,7 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 	private leaves = new Map<string, Leaf>();
 
 	constructor(private readonly sites: SiteManager, private readonly state: vscode.Memento) {
-		this.view = vscode.window.createTreeView("hugoManager.content", { treeDataProvider: this, showCollapseAll: true });
+		this.view = vscode.window.createTreeView("kanaCms.content", { treeDataProvider: this, showCollapseAll: true });
 		this.disposables.push(
 			this.view,
 			sites.onDidChange((store) => this.update(store)),
@@ -177,7 +177,7 @@ export class ContentTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 
 	private update(store: SiteStore): void {
 		this.view.message = store.error && store.pages.length === 0 ? store.error.message : undefined;
-		void vscode.commands.executeCommand("setContext", "hugoManager.hugoMissing", store.error?.missing === true);
+		void vscode.commands.executeCommand("setContext", "kanaCms.hugoMissing", store.error?.missing === true);
 		this.leaves = new Map();
 		this.roots = this.build(store);
 		this.changed.fire();

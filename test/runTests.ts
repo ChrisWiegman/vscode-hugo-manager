@@ -57,7 +57,7 @@ async function main(): Promise<void> {
 
 	const testDir = path.resolve(extensionDevelopmentPath, ".vscode-test");
 	// Outside the project, or Source Control would show the repository of the site
-	const siteDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "hugo-manager-")));
+	const siteDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kana-cms-")));
 	const workspaceDir = path.join(siteDir, "workspace");
 	const userDataDir = path.join(testDir, "user-data");
 	const settingsDir = path.join(userDataDir, "User");
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
 			// VS Code's built-in AI chat extension emits a url.parse() deprecation warning
 			// in the extension host; it is not needed for these tests, so turn it off.
 			"chat.disableAIFeatures": true,
-			"hugoManager.hugoPath": fakeHugo,
+			"kanaCms.hugoPath": fakeHugo,
 			"zenMode.fullScreen": false,
 		}, null, "\t"),
 	);

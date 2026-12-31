@@ -29,7 +29,7 @@ export interface TestApi {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<Exports & Partial<TestApi>> {
-	const log = vscode.window.createOutputChannel("Hugo Manager", { log: true });
+	const log = vscode.window.createOutputChannel("Kana CMS", { log: true });
 	const sites = new SiteManager(log);
 	const addresses = new Addresses();
 	const fold = new FrontMatterFold(sites);
@@ -48,12 +48,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 	const images = new ImageBrowser(context.extensionUri, sites);
 
 	const register = <T extends unknown[]>(name: string, run: (...args: T) => unknown): vscode.Disposable =>
-		vscode.commands.registerCommand(`hugoManager.${name}`, async (...args: T) => {
+		vscode.commands.registerCommand(`kanaCms.${name}`, async (...args: T) => {
 			try {
 				return await run(...args);
 			} catch (err) {
 				log.error(errorText(err));
-				void vscode.window.showErrorMessage(`Hugo Manager: ${errorText(err)}`);
+				void vscode.window.showErrorMessage(`Kana CMS: ${errorText(err)}`);
 
 				return undefined;
 			}

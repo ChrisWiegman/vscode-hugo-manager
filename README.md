@@ -1,4 +1,4 @@
-# Hugo Manager
+# Kana CMS
 
 A VS Code extension that turns the editor into a CMS for Hugo sites. Find any page, write without front matter in the way, see the real page as you type and publish with a button.
 
@@ -9,7 +9,7 @@ This is an independent project. It isn't affiliated with or endorsed by the [Hug
 ## Getting started
 
 1. **Open your site folder** in VS Code and trust it.
-2. **Select Hugo Manager in the activity bar.** Your drafts, scheduled pages and the rest of the site are listed there.
+2. **Select Kana CMS in the activity bar.** Your drafts, scheduled pages and the rest of the site are listed there.
 3. **Open a page.** Its front matter folds away and the preview button appears above the editor.
 4. **Press Show Details** above the editor. The title, tags, images and other fields open on the other side of the text, along with the buttons to publish.
 
@@ -23,7 +23,7 @@ This is an independent project. It isn't affiliated with or endorsed by the [Hug
 | Reuse an image from your site | `Cmd+Alt+I` | `Shift+Alt+M` |
 | Preview the page | `Cmd+K V` or `Cmd+Shift+V` | `Ctrl+K V` or `Ctrl+Shift+V` |
 
-The rest is in the Details panel, the **…** menus and the Command Palette, under **Hugo Manager**:
+The rest is in the Details panel, the **…** menus and the Command Palette, under **Kana CMS**:
 
 | To do this | Do this |
 |---|---|
@@ -85,12 +85,12 @@ The rest is in the Details panel, the **…** menus and the Command Palette, und
 
 ## Works with
 
-None of these are needed, and each works without Hugo Manager too:
+None of these are needed, and each works without Kana CMS too:
 
-- **[Hugo Linker](https://marketplace.visualstudio.com/items?itemName=ChrisWiegman.vscode-hugo-linker)** suggests pages as you type a link, and reads them from Hugo Manager.
+- **[Hugo Linker](https://marketplace.visualstudio.com/items?itemName=ChrisWiegman.vscode-hugo-linker)** suggests pages as you type a link, and reads them from Kana CMS.
 - **[Hugo Image Importer](https://marketplace.visualstudio.com/items?itemName=ChrisWiegman.vscode-hugo-image-importer)** shares its image folder settings, and handles dropped images when it's installed.
 - **[Markdown Word Count](https://marketplace.visualstudio.com/items?itemName=chriswiegman.cw-markdown-word-count)** counts the words, so both show the same number.
-- **[hugo-tools](https://github.com/ChrisWiegman/hugo-tools)** publishes from the command line. Hugo Manager follows the time zone and rules for posts in its `.hugo-tools.json`.
+- **[hugo-tools](https://github.com/ChrisWiegman/hugo-tools)** publishes from the command line. Kana CMS follows the time zone and rules for posts in its `.hugo-tools.json`.
 
 ## Requirements
 
@@ -101,17 +101,17 @@ None of these are needed, and each works without Hugo Manager too:
 
 ## Configuration
 
-**Every setting is optional.** Look for **Hugo Manager** in VS Code's settings.
+**Every setting is optional.** Look for **Kana CMS** in VS Code's settings.
 
 | Setting | Default | Description |
 |---|---|---|
-| `hugoManager.hugoPath` | `hugo` | Path to the Hugo executable. Change it when Hugo isn't on your `PATH`. This is a user setting and can't be set per workspace. |
-| `hugoManager.frontMatter.fold` | `true` | Fold front matter when a page opens. |
-| `hugoManager.schedule.defaultTime` | Empty | Time to start with when scheduling, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear. |
-| `hugoManager.schedule.timeZone` | Empty | Time zone for dates, such as `America/Chicago`. When empty, it's the one in the site's `.hugo-tools.json` or Hugo config, or the one of your computer. |
-| `hugoManager.schedule.days` | Empty | Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts. |
-| `hugoManager.publish.requiredFields` | Empty | Fields a page needs before it can be published, by section, such as `{ "posts": ["tags"] }`. Use `pages` for pages outside a section. |
-| `hugoManager.publish.recommendedFields` | Empty | Fields to mention when they're empty, by section. Fields most pages have are always mentioned. |
+| `kanaCms.hugoPath` | `hugo` | Path to the Hugo executable. Change it when Hugo isn't on your `PATH`. This is a user setting and can't be set per workspace. |
+| `kanaCms.frontMatter.fold` | `true` | Fold front matter when a page opens. |
+| `kanaCms.schedule.defaultTime` | Empty | Time to start with when scheduling, such as `08:00`. When empty, it's the time you usually post, or 08:00 if that isn't clear. |
+| `kanaCms.schedule.timeZone` | Empty | Time zone for dates, such as `America/Chicago`. When empty, it's the one in the site's `.hugo-tools.json` or Hugo config, or the one of your computer. |
+| `kanaCms.schedule.days` | Empty | Days you post on, such as `mon`, `wed` and `fri`. When empty, they come from your newest posts. |
+| `kanaCms.publish.requiredFields` | Empty | Fields a page needs before it can be published, by section, such as `{ "posts": ["tags"] }`. Use `pages` for pages outside a section. |
+| `kanaCms.publish.recommendedFields` | Empty | Fields to mention when they're empty, by section. Fields most pages have are always mentioned. |
 
 ## Known limits
 
@@ -123,7 +123,7 @@ None of these are needed, and each works without Hugo Manager too:
 - On a site whose dates have no time, a draft can't be pencilled in for today, as it looks the same as one you just started.
 - Codespaces and SSH aren't supported yet.
 
-If something doesn't work, check the **Hugo Manager** output channel.
+If something doesn't work, check the **Kana CMS** output channel.
 
 ## License
 

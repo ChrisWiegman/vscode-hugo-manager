@@ -56,7 +56,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		private readonly log: vscode.LogOutputChannel,
 	) {
 		this.disposables.push(
-			vscode.window.registerWebviewViewProvider("hugoManager.details", this),
+			vscode.window.registerWebviewViewProvider("kanaCms.details", this),
 			vscode.window.onDidChangeActiveTextEditor(() => this.follow()),
 			vscode.window.tabGroups.onDidChangeTabs(() => this.follow()),
 			vscode.window.tabGroups.onDidChangeTabGroups(() => this.follow()),
@@ -126,27 +126,27 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		});
 		view.onDidChangeVisibility(() => {
 			void this.state.update(OPEN_KEY, view.visible);
-			setContext("hugoManager.detailsOpen", view.visible);
+			setContext("kanaCms.detailsOpen", view.visible);
 
 			if (view.visible) this.refresh();
 		});
 		void this.state.update(OPEN_KEY, true);
-		setContext("hugoManager.detailsOpen", true);
+		setContext("kanaCms.detailsOpen", true);
 		view.onDidDispose(() => {
 			this.view = undefined;
-			setContext("hugoManager.detailsOpen", false);
+			setContext("kanaCms.detailsOpen", false);
 		});
 	}
 
 	/** VS Code restores its panels before it knows there is a Hugo site, so this one is left out. */
 	async restore(): Promise<void> {
-		if (!this.view && this.state.get(OPEN_KEY)) await vscode.commands.executeCommand("hugoManager.details.open", { preserveFocus: true });
+		if (!this.view && this.state.get(OPEN_KEY)) await vscode.commands.executeCommand("kanaCms.details.open", { preserveFocus: true });
 	}
 
 	async show(focus?: string): Promise<void> {
 		this.pendingFocus = focus;
 		this.follow();
-		await vscode.commands.executeCommand("hugoManager.details.focus");
+		await vscode.commands.executeCommand("kanaCms.details.focus");
 		await this.push();
 	}
 
@@ -189,7 +189,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		this.file = file;
 		this.change = undefined;
 		this.live = undefined;
-		setContext("hugoManager.isContent", file !== undefined);
+		setContext("kanaCms.isContent", file !== undefined);
 		// VS Code hides the buttons of its own Markdown previews for this
 		setContext("hasCustomMarkdownPreview", file !== undefined);
 		this.refresh();
@@ -283,7 +283,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				if (!page) break;
 
 				if (message.how === "preview") {
-					await vscode.commands.executeCommand("hugoManager.peek", vscode.Uri.file(page.file));
+					await vscode.commands.executeCommand("kanaCms.peek", vscode.Uri.file(page.file));
 				} else if (message.how === "insert") {
 					await insertLink(await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: columnOf(file) }), page);
 				} else {
@@ -458,7 +458,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		};
 
 		if (from === "site") {
-			await vscode.commands.executeCommand("hugoManager.browseImages", { file, choose: add });
+			await vscode.commands.executeCommand("kanaCms.browseImages", { file, choose: add });
 
 			return;
 		}
