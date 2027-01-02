@@ -61,6 +61,46 @@ export async function applyText(document: vscode.TextDocument, change: (text: st
 	throw new Error("VS Code didn't accept the change. Try it again.");
 }
 
+/**
+ * Changes several pages at once and saves the ones that had nothing unsaved. Returns how many changed, as
+ * some can be left out in the preview, or undefined when nothing was applied.
+ */
+export async function applyToPages(edit: vscode.WorkspaceEdit): Promise<number | undefined> {
+	const before = await Promise.all(edit.entries().filter(([, edits]) => edits.length > 0).map(async ([uri]) => {
+		const document = await vscode.workspace.openTextDocument(uri);
+
+		return { uri, text: document.getText(), isDirty: document.isDirty };
+	}));
+
+	if (!await vscode.workspace.applyEdit(edit)) return undefined;
+
+	let changed = 0;
+	const failed: string[] = [];
+
+	for (const { uri, text, isDirty } of before) {
+		const document = await vscode.workspace.openTextDocument(uri);
+
+		if (document.getText() === text) continue;
+
+		changed++;
+
+		if (!isDirty && document.isDirty && !await document.save()) failed.push(vscode.workspace.asRelativePath(uri));
+	}
+
+	if (failed.length > 0) throw new Error(`These were changed but couldn't be saved: ${failed.join(", ")}`);
+
+	return changed;
+}
+
+const MAX_NAMED = 10;
+
+export const countPages = (count: number): string => count === 1 ? "1 page" : `${count} pages`;
+
+/** The first names of a list, for the details of a question. */
+export function listOf(names: string[]): string {
+	return names.slice(0, MAX_NAMED).join("\n") + (names.length > MAX_NAMED ? `\nand ${names.length - MAX_NAMED} more` : "");
+}
+
 export function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }

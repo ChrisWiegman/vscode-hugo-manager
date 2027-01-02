@@ -1,11 +1,12 @@
-import * as fs from "fs";
 import * as vscode from "vscode";
 import { readFrontMatter, smallestChange } from "./frontMatter";
+import { displayTitle } from "./site";
 import { SiteStore } from "./siteStore";
 import { renameTerm } from "./terms";
 import { termsInUse } from "./types";
+import { applyToPages, countPages, listOf } from "./ui";
 
-/** Renames a tag or category on every page. VS Code shows all the changes first, and each can be left out. */
+/** Renames a tag or category on every page, after showing which ones. The preview of VS Code is there to leave some out. */
 export async function renameTermEverywhere(store: SiteStore): Promise<void> {
 	await store.ready();
 
@@ -22,9 +23,7 @@ export async function renameTermEverywhere(store: SiteStore): Promise<void> {
 	if (!taxonomy) return;
 
 	const from = await vscode.window.showQuickPick(termsInUse(store.pages, taxonomy).map((term) => {
-		const count = store.pages.filter((page) => page.terms[taxonomy].includes(term)).length;
-
-		return { label: term, description: `${count} page${count === 1 ? "" : "s"}` };
+		return { label: term, description: countPages(store.pages.filter((page) => page.terms[taxonomy].includes(term)).length) };
 	}), { placeHolder: `Which of the ${taxonomy} do you want to rename?` });
 
 	if (!from) return;
@@ -35,17 +34,34 @@ export async function renameTermEverywhere(store: SiteStore): Promise<void> {
 
 	const edit = await termEdit(store, taxonomy, from.label, to);
 
-	if (edit.size > 0) await vscode.workspace.applyEdit(edit);
+	const titles = edit.entries().map(([uri]) => displayTitle(store.pageFor(uri.fsPath)!));
+
+	if (titles.length === 0) return;
+
+	const all = "Rename";
+	const choice = await vscode.window.showWarningMessage(`Rename “${from.label}” to “${to}” on ${countPages(titles.length)}?`, { modal: true, detail: listOf(titles) }, all, "Choose Pages…");
+
+	if (!choice) return;
+
+	if (choice !== all) void vscode.window.showInformationMessage("Tick the pages to change in the Refactor Preview, then press Apply.");
+
+	// Worked out again, as pages can change while the question is open
+	const changed = await applyToPages(await termEdit(store, taxonomy, from.label, to, choice !== all));
+
+	if (changed === undefined && choice === all) throw new Error("VS Code didn't accept the change.");
+
+	// VS Code gives the same answer when nothing is ticked and when the preview is closed
+	void vscode.window.showInformationMessage(!changed ? "Nothing was renamed. Only pages you tick are changed." : `Renamed on ${changed < titles.length ? `${changed} of ` : ""}${countPages(titles.length)}.`);
 }
 
-/** Every page is read again, as an open one can hold changes that aren't saved. */
-export async function termEdit(store: SiteStore, taxonomy: string, from: string, to: string): Promise<vscode.WorkspaceEdit> {
+/** Every page is read again, as an open one can hold changes that aren't saved. With a choice, VS Code shows the changes and starts with none of them ticked. */
+export async function termEdit(store: SiteStore, taxonomy: string, from: string, to: string, choose = false): Promise<vscode.WorkspaceEdit> {
 	const edit = new vscode.WorkspaceEdit();
 
 	for (const page of store.pages.filter((item) => item.terms[taxonomy]?.includes(from))) {
-		const uri = vscode.Uri.file(page.file);
-		const open = vscode.workspace.textDocuments.find((document) => document.uri.fsPath === page.file);
-		const text = open?.getText() ?? await fs.promises.readFile(page.file, "utf8");
+		// Places in the text only fit the one VS Code has, which leaves out a byte order mark and has 1 kind of line ending
+		const document = await vscode.workspace.openTextDocument(page.file);
+		const text = document.getText();
 		let updated: string | undefined;
 
 		try {
@@ -57,9 +73,7 @@ export async function termEdit(store: SiteStore, taxonomy: string, from: string,
 
 		if (!change) continue;
 
-		const document = open ?? await vscode.workspace.openTextDocument(uri);
-
-		edit.replace(uri, new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)), change.text, { label: `Rename ${from} to ${to}`, needsConfirmation: true });
+		edit.replace(document.uri, new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)), change.text, { label: `Rename ${from} to ${to}`, needsConfirmation: choose });
 	}
 
 	return edit;

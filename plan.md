@@ -100,7 +100,7 @@ Use a fixed clock at 10:00 Chicago time on Wednesday, 30 Dec, 2026. The blog has
 - **The Publishing view** shows 4 weeks with live, scheduled and pencilled-in posts, open days and drafts without a day. Days can be filled or skipped, and posts dragged. It only appears for people who post regularly or schedule.
 - **A pencilled-in page stays a draft.** Its day is kept in the date field, which `hugo-publish` replaces.
 - **The same checks show in Details and the confirmation.** They cover empty text, unfinished notes, duplicate titles, links at the planned time, images and fields. Sites can require or recommend fields by section.
-- **Tags are suggested** from the text and what usually goes with them. A different spelling is flagged, and a term can be renamed everywhere after a preview.
+- **Tags are suggested** from the text and what usually goes with them. A different spelling is flagged, and a term can be renamed everywhere after 1 question that names the pages. Some can be left out in VS Code's own preview.
 - **Pages can be pinned,** and `in:books` searches 1 section.
 
 **Left out on purpose:** the 1 MB cover check, which was often wrong because themes resize covers. The card in the preview measures the real image instead.

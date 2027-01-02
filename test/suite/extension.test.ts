@@ -1399,6 +1399,54 @@ suite("Extension", () => {
 		});
 	});
 
+	suite("Changes on many pages", () => {
+		setup(cleanUp);
+		suiteTeardown(cleanUp);
+
+		test("renames a tag after 1 question, and saves what was saved before", async () => {
+			write("content/plain.md", "---\ntitle: Plain\ntags: [Old, Other]\n---\n\nText\n");
+			write("content/marked.md", "\uFEFF---\ntitle: Marked\ntags: [Old, Other]\n---\n\nText\n");
+			write("content/typing.md", "---\ntitle: Typing\ntags: [Old]\n---\n\nText\n");
+			await api.sites.current!.refresh();
+
+			const document = await openPage("content/typing.md");
+
+			await active().edit((edit) => edit.insert(document.lineAt(document.lineCount - 1).range.end, "More"));
+			assert.match((await answering(["Old", "New", undefined], () => run("renameTerm")))[0].message, /^Rename “Old” to “New” on 3 pages\?$/);
+			assert.match(read("content/plain.md"), /^tags: \[Old, Other\]$/m, "nothing changes without an answer");
+
+			const [question, done] = await answering(["Old", "New", "Rename"], () => run("renameTerm"));
+
+			assert.deepStrictEqual(question.detail?.split("\n").sort(), ["Marked", "Plain", "Typing"]);
+			assert.deepStrictEqual(question.buttons, ["Rename", "Choose Pages…"]);
+			assert.strictEqual(done.message, "Renamed on 3 pages.");
+			assert.strictEqual(read("content/plain.md"), "---\ntitle: Plain\ntags: [New, Other]\n---\n\nText\n");
+			assert.strictEqual(read("content/marked.md"), "\uFEFF---\ntitle: Marked\ntags: [New, Other]\n---\n\nText\n");
+			// Someone is still working on this one
+			assert.match(read("content/typing.md"), /^tags: \[Old\]$/m);
+			assert.match(document.getText(), /^tags: \[New\]$/m);
+			assert.ok(document.isDirty);
+		});
+
+		test("says so when no pages were ticked", async () => {
+			write("content/unticked.md", "---\ntitle: Plain\ntags: [Old, Other]\n---\n\nText\n");
+			await api.sites.current!.refresh();
+
+			const workspace = vscode.workspace as unknown as Record<string, unknown>;
+			const { applyEdit } = vscode.workspace;
+
+			workspace.applyEdit = () => Promise.resolve(false);
+
+			try {
+				const asked = await answering(["Old", "New", "Choose Pages…"], () => run("renameTerm"));
+
+				assert.strictEqual(asked.at(-1)!.message, "Nothing was renamed. Only pages you tick are changed.");
+			} finally {
+				workspace.applyEdit = applyEdit;
+			}
+		});
+	});
+
 	suite("Names of drafts", () => {
 		const draft = (title: string, body = "Text"): string => `---\ntitle: ${title}\ndraft: true\n---\n\n${body}\n`;
 		/** VS Code has no active editor for a moment while a tab gets another file. */
