@@ -16,6 +16,7 @@ package-lock.json
 src/**
 test/**
 assets/icon.svg
+assets/screenshot.png
 
 # Test output
 out/**
