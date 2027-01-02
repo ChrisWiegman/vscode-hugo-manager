@@ -1202,6 +1202,7 @@ suite("Extension", () => {
 		setup(cleanUp);
 		suiteTeardown(cleanUp);
 
+		const old = "content/posts/2020/05-07-old-post";
 		/** Files are named after the date as it's written, which is in UTC on this site. */
 		const today = (): string => dayIn(new Date(), "UTC");
 		const publishedAt = (slug: string): string => `content/posts/${today().slice(0, 4)}/${today().slice(5)}-${slug}`;
@@ -1289,6 +1290,59 @@ suite("Extension", () => {
 			assert.strictEqual(cardOf("content/notes/inside.md").sends, undefined);
 			await api.publisher.confirm("send");
 			assert.strictEqual(read("content/notes/inside.md"), draft);
+		});
+
+		test("asks what to do with a live address when a page is published again", async () => {
+			write(`${old}.md`, "---\ntitle: Old Post\ntags:\n  - A\ndate: 2020-05-07T08:00:00Z\n---\n\nText\n");
+			commit();
+			await api.sites.current!.refresh();
+			await openPage(`${old}.md`);
+			await run("revert");
+			assert.match(cardOf(`${old}.md`).notes.join(" "), /Links to this page stop working/);
+			await api.publisher.confirm("local");
+
+			const draft = "content/drafts/old-post.md";
+
+			await until(() => relative() === draft, "draft");
+			await until(() => api.details.current === path.join(root, draft), "the panel follows");
+
+			for (const mode of ["schedule", "publish"]) {
+				await run(mode);
+				assert.match(message(), /\/2020\/05\/old-post\/ on the site now/);
+				assert.deepStrictEqual(cardOf(draft).confirm, []);
+			}
+
+			const { notice } = await api.details.describe();
+
+			assert.strictEqual(notice?.old, "/2020/05/old-post/");
+			// A slug can't bring the month back
+			assert.deepStrictEqual(notice.buttons.map((button) => button.id), ["newAddress"]);
+			await panel().receive({ type: "action", id: "newAddress" });
+			assert.deepStrictEqual(cardOf(draft).checks.filter((check) => check.blocks), []);
+			await api.publisher.confirm("send");
+			assert.match(git("show", `origin/main:${publishedAt("old-post")}.md`), /^aliases:\s+- \/2020\/05\/old-post\/$|^aliases: \[\/2020\/05\/old-post\/\]$/m);
+			assert.deepStrictEqual(online("old-post"), [`${publishedAt("old-post")}.md`]);
+		});
+
+		test("can keep a live address when a page is published again with another title", async () => {
+			write(`${publishedAt("first-title")}.md`, `---\ntitle: First Title\ntags:\n  - A\ndate: ${today()}T00:00:00Z\n---\n\nText\n`);
+			commit();
+			await api.sites.current!.refresh();
+			await openPage(`${publishedAt("first-title")}.md`);
+			await run("revert");
+			await api.publisher.confirm("local");
+			await until(() => relative() === "content/drafts/first-title.md", "draft");
+
+			const { document } = active();
+
+			await active().edit((edit) => edit.replace(new vscode.Range(0, 0, document.lineCount, 0), document.getText().replace("First Title", "Second Title")));
+			await until(() => api.details.current === document.uri.fsPath, "the panel follows");
+			await run("publish");
+			assert.match(message(), /first-title\/ on the site now/);
+			await panel().receive({ type: "action", id: "keepAddress" });
+			assert.match(active().document.getText(), /^slug: first-title$/m);
+			assert.deepStrictEqual(cardOf("content/drafts/first-title.md").checks.filter((check) => check.blocks), []);
+			assert.match(cardOf("content/drafts/first-title.md").address!, /\/first-title\/$/);
 		});
 
 		test("keeps the address of a page that was left right after its title changed", async () => {

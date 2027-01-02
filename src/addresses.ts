@@ -1,9 +1,12 @@
+import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { getField, readFrontMatter, setField, toList } from "./frontMatter";
 import { predictPage } from "./overlay";
 import { sameUrl } from "./search";
 import { sentText } from "./send";
 import { hugoPath, SiteStore } from "./siteStore";
+import { draftFolderOf } from "./types";
 
 export interface AddressChange {
 	/** Address people can reach the page at now. */
@@ -18,13 +21,31 @@ export interface AddressChange {
 	useNew: (text: string) => string;
 }
 
+/** What publishing would do to a page. */
+export interface Publishing {
+	to: string;
+	change: (text: string) => string;
+}
+
 /** Notices when an edit would change the address of a page that is already live. */
 export class Addresses {
 	/** Live address by file and the text that was sent. */
 	private readonly known = new Map<string, { text: string; url: string | undefined }>();
 
-	/** The address a page has on the live site, or undefined when it isn't there. */
-	async live(store: SiteStore, file: string): Promise<{ url: string; text: string } | undefined> {
+	/** The address a page has on the live site, or undefined when it isn't there. The site can still have it where it was before. */
+	async live(store: SiteStore, file: string): Promise<{ url: string; text: string; file: string } | undefined> {
+		const earlier = store.movedFrom(store.sourceOf(file)).map((source) => path.join(store.root, source)).filter((old) => !fs.existsSync(old));
+
+		for (const place of [file, ...earlier]) {
+			const live = await this.liveAt(store, place);
+
+			if (live) return { ...live, file: place };
+		}
+
+		return undefined;
+	}
+
+	private async liveAt(store: SiteStore, file: string): Promise<{ url: string; text: string } | undefined> {
 		const source = store.sourceOf(file);
 		const cached = this.known.get(file);
 
@@ -37,7 +58,7 @@ export class Addresses {
 
 			this.known.set(file, { text, url: page?.status === "published" ? page.url : undefined });
 
-			return this.live(store, file);
+			return this.liveAt(store, file);
 		}
 
 		const text = await sentText(store.remote, file);
@@ -60,7 +81,8 @@ export class Addresses {
 		this.known.delete(file);
 	}
 
-	async check(store: SiteStore, document: vscode.TextDocument): Promise<AddressChange | undefined> {
+	/** Compares the live address with the one the page would get, either by sending it as it is or by publishing it. */
+	async check(store: SiteStore, document: vscode.TextDocument, publishing?: Publishing): Promise<AddressChange | undefined> {
 		if (!store.config) return undefined;
 
 		const text = document.getText();
@@ -73,13 +95,18 @@ export class Addresses {
 
 		if (!live) return undefined;
 
+		const source = store.sourceOf(file);
+		const isMoved = live.file !== file;
+
+		// A page that went back to the drafts only gets its address when it's published again
+		if (!publishing && isMoved && (getField(matter.data, ["draft"]) === true || draftFolderOf(source, store.types))) return undefined;
+
 		const before = readFrontMatter(live.text);
 
 		// The address only depends on the front matter while the file stays where it is
-		if (before && live.text.slice(before.start, before.end) === text.slice(matter.start, matter.end)) return undefined;
+		if (!publishing && !isMoved && before && live.text.slice(before.start, before.end) === text.slice(matter.start, matter.end)) return undefined;
 
-		const source = store.sourceOf(file);
-		const predict = async (candidate: string): Promise<string | undefined> => (await predictPage(hugoPath(), store.root, store.config!, source, candidate))?.url;
+		const predict = async (candidate: string): Promise<string | undefined> => (await predictPage(hugoPath(), store.root, store.config!, publishing?.to ?? source, publishing?.change(candidate) ?? candidate))?.url;
 		const next = await predict(text);
 		const base = store.config.basePath;
 		const alias = base !== "/" && live.url.startsWith(base) ? live.url.slice(base.length - 1) : live.url;

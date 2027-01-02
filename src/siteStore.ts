@@ -56,7 +56,7 @@ export class SiteStore implements vscode.Disposable {
 	private changeTimer?: NodeJS.Timeout;
 	private watchesGit = false;
 
-	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel, private readonly movedFrom: (source: string) => string[] = () => []) {
+	constructor(readonly root: string, private readonly log: vscode.LogOutputChannel, readonly movedFrom: (source: string) => string[] = () => []) {
 		this.watch(CONTENT, () => this.schedule());
 		this.watchFolders();
 		this.watch("{hugo,config}.{toml,yaml,yml,json}", () => this.schedule(true));

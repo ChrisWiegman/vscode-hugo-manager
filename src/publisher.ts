@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { Addresses } from "./addresses";
+import { AddressChange, Addresses } from "./addresses";
 import { nextBuild, startsBuild } from "./builds";
 import { addDays, clockProblem, dayIn, isDay, isTime, longDay, namedDay, shortDay, timeIn, zoneName } from "./dates";
 import { FrontMatterFold } from "./fold";
@@ -84,6 +84,8 @@ interface Result {
 	files: FileChange[];
 	/** Files that aren't where Git has them anymore, from the root of the site. */
 	gone: string[];
+	/** What publishing would do to the address the page has on the site now. */
+	addressChange?: AddressChange;
 	/** Subjects of commits that are waiting and go along. */
 	commits: string[];
 	checks: Check[];
@@ -229,6 +231,18 @@ export class Publisher implements vscode.Disposable {
 
 	private hostFor(store: SiteStore, file: string): EditorHost {
 		return new EditorHost(store, file, (from, to) => this.rememberMoves(store, [[from, to]]));
+	}
+
+	/** What publishing would do to the live address, when the confirmation for that is open. */
+	addressChange(file: string): AddressChange | undefined {
+		return this.plan?.file === file ? this.plan.result?.addressChange : undefined;
+	}
+
+	/** Looks at the address again, as the page would be after what the confirmation is for. */
+	checkAddress(store: SiteStore, document: vscode.TextDocument): Promise<AddressChange | undefined> {
+		const result = this.plan?.file === document.uri.fsPath ? this.plan.result : undefined;
+
+		return this.addresses.check(store, document, result?.addressChange && result);
 	}
 
 	cardFor(file: string): CardState | undefined {
@@ -421,9 +435,11 @@ export class Publisher implements vscode.Disposable {
 
 		if ((mode === "update" || mode === "send") && inFolder) checks.unshift({ message: "This page is still in the drafts folder. Use Publish, which moves it to where it belongs.", blocks: true });
 
-		if (mode === "update" && !inFolder && await this.addresses.check(store, document).then((found) => found && !found.kept)) {
-			checks.unshift({ message: "This changes the page's address. Choose what to do with the old one first.", blocks: true });
-		}
+		const isPublishing = mode === "publish" || mode === "schedule";
+		const found = isPublishing || (mode === "update" && !inFolder) ? await this.addresses.check(store, document, isPublishing ? { to, change } : undefined) : undefined;
+		const addressChange = found && !found.kept ? found : undefined;
+
+		if (addressChange) checks.unshift({ message: `This changes the page's address, which is ${addressChange.live} on the site now. Choose what to do with the old one first.`, blocks: true });
 
 		let changeWithToday: Result["changeWithToday"];
 
@@ -496,7 +512,7 @@ export class Publisher implements vscode.Disposable {
 
 		if (buildNote) notes.push(buildNote);
 
-		return { remote, source, to, date, change, changeWithToday, address, links, pending, heldImages, files, gone, commits, checks, notes, title };
+		return { remote, source, to, date, change, changeWithToday, address, addressChange: isPublishing ? addressChange : undefined, links, pending, heldImages, files, gone, commits, checks, notes, title };
 	}
 
 	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */

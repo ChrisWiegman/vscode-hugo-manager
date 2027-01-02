@@ -371,7 +371,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private async act(store: SiteStore, file: string, id: string): Promise<void> {
 		if (id === "keepAddress" || id === "newAddress") {
 			const document = await vscode.workspace.openTextDocument(file);
-			const found = await this.addresses.check(store, document);
+			const found = await this.publisher.checkAddress(store, document);
 			const change = id === "keepAddress" ? found?.keep : found?.useNew;
 
 			if (change) await this.fold.keep(document.uri, () => applyText(document, change));
@@ -608,7 +608,13 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 		if (page) Object.assign(state, this.neighbours(store, page));
 
-		if (this.change?.file === file && this.change.found) state.notice = noticeFor(this.change.found);
+		const publishing = this.publisher.addressChange(file);
+
+		if (publishing) {
+			state.notice = noticeFor(publishing, true);
+		} else if (this.change?.file === file && this.change.found) {
+			state.notice = noticeFor(this.change.found);
+		}
 
 		return state;
 	}
@@ -852,7 +858,7 @@ function actionsFor(status: string, backup: Backup | undefined): Button[] {
 	}
 }
 
-function noticeFor(found: AddressChange): DetailsState["notice"] {
+function noticeFor(found: AddressChange, isPublishing = false): DetailsState["notice"] {
 	if (found.kept) {
 		return {
 			text: "The address stays the same, so links to this page keep working.",
@@ -862,10 +868,12 @@ function noticeFor(found: AddressChange): DetailsState["notice"] {
 		};
 	}
 
+	const reason = isPublishing
+		? "This page is still on the site, and publishing it gives it another address. The date or file name is part of it, so redirect the old one."
+		: "This changes the page's address. The date or file name is part of it, so either redirect the old address or undo the change.";
+
 	return {
-		text: found.keep === undefined
-			? "This changes the page's address. The date is part of it, so either redirect the old address or undo the change."
-			: "This changes the page's address, which breaks links to it.",
+		text: found.keep === undefined ? reason : "This changes the page's address, which breaks links to it.",
 		old: found.live,
 		new: found.next,
 		warning: true,

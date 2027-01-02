@@ -411,6 +411,7 @@ On chriswiegman.com, a qualifying push to `main` triggers deployment. Show the e
 - **Keep the current URL** is the default. For a title change, it writes the old slug to `slug`.
 - **Use the new URL** adds the old one to `aliases`, so Hugo redirects it.
 - **Dates count too.** Changing the year or month moves the page when they're in the URL. A slug can't fix that, so the choices are to use the new URL with an alias or cancel.
+- **Publishing again counts too.** A live page that went back to draft, or was renamed in the Explorer, gets the same choice before it can be sent.
 - **For a page that has never been live,** repair internal links when its URL changes. Preserve any previously public address even after reverting to draft.
 
 The site's `permalinks` settings say which fields matter. Hugo's own list gives the current URL.
