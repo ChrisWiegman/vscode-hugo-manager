@@ -2,7 +2,7 @@
 	"name": "vscode-kana-cms",
 	"displayName": "Kana CMS",
 	"description": "Run a Hugo site from VS Code. Find any page, write without front matter in the way, see the real page as you type and publish with a button.",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"publisher": "ChrisWiegman",
 	"license": "MIT",
 	"repository": {
