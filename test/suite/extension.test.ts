@@ -1473,7 +1473,7 @@ suite("Extension", () => {
 	});
 
 	suite("Preview servers", () => {
-		const preview = (): { message: { url?: string }; server?: unknown } => api.preview as unknown as { message: { url?: string }; server?: unknown };
+		const preview = (): { message: { url?: string }; panel?: unknown; server?: unknown } => api.preview as unknown as { message: { url?: string }; panel?: unknown; server?: unknown };
 		const started = (): number[] => {
 			const log = path.join(path.dirname(vscode.workspace.getConfiguration("kanaCms").get<string>("hugoPath")!), "servers.txt");
 
@@ -1486,7 +1486,14 @@ suite("Extension", () => {
 				return false;
 			}
 		});
-		const close = (): Thenable<boolean> => vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.input instanceof vscode.TabInputWebview));
+		const tabs = (): vscode.Tab[] => vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.input instanceof vscode.TabInputWebview);
+		/** VS Code can list the tab of a new panel late, and tell the panel late that its tab was closed. */
+		const close = async (): Promise<void> => {
+			if (preview().panel) await until(() => tabs().length > 0, "the tab of the preview");
+
+			await vscode.window.tabGroups.close(tabs());
+			await until(() => preview().panel === undefined, "the preview closes");
+		};
 
 		setup(async () => {
 			await close();
