@@ -127,7 +127,9 @@ async function runArchetype(store: SiteStore, type: ContentType, source: string)
 	const has = (name: string): boolean => store.config!.archetypeDirs.some((dir) => fs.existsSync(path.join(dir, `${name}.md`)) || fs.existsSync(path.join(dir, name)));
 	const kind = inTopDrafts ? has("drafts") ? "drafts" : type.section : type.section;
 	const isFolder = kind !== "" && store.config!.archetypeDirs.some((dir) => fs.existsSync(path.join(dir, kind, "index.md")));
-	const target = isFolder && isBundleFile(inContent) ? path.posix.dirname(inContent) : inContent;
+	// Without the folder in front, Hugo uses the first one, such as that of another language
+	const written = store.config!.mounts.filter((mount) => mount.target === "content").length > 1 ? source : inContent;
+	const target = isFolder && isBundleFile(written) ? path.posix.dirname(written) : written;
 
 	await runHugo(hugoPath(), ["new", "content", ...kind ? ["--kind", kind] : [], target], store.root);
 

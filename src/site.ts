@@ -280,6 +280,7 @@ export function parseConfig(json: string, root: string): SiteConfig {
 
 		return [...new Set([...dirs, ...dirs.length > 0 ? [] : fallback])];
 	};
+	const contentDirs = mounted("content", [contentDir]);
 	const themes = list(get("theme")).map((theme) => path.posix.join(String(get("themesdir") ?? "themes"), theme));
 	const archetypeDir = String(get("archetypedir") ?? "archetypes");
 	const baseUrl = String(get("baseurl") ?? "");
@@ -288,7 +289,8 @@ export function parseConfig(json: string, root: string): SiteConfig {
 	return {
 		baseUrl,
 		basePath: basePathOf(baseUrl),
-		contentDir: mounted("content", [contentDir])[0],
+		// Other folders can come first, such as that of another language
+		contentDir: contentDirs.includes(contentDir) ? contentDir : contentDirs[0],
 		mainSections: list(get("mainsections") ?? get("params", "mainsections")),
 		taxonomies: Object.values((get("taxonomies") ?? {}) as Record<string, string>).map(String),
 		dateFields: dateNames(get("frontmatter", "date"), "date"),

@@ -69,6 +69,15 @@ describe("parseConfig", () => {
 		assert.deepStrictEqual(config.archetypeDirs, [path.resolve("/site/archetypes"), path.resolve("/site/themes/kana/archetypes")]);
 	});
 
+	it("prefers the site's own content folder over others that come first", () => {
+		const mounts = (...sources: string[]) => ({ mounts: sources.map((source) => ({ source, target: "content" })) });
+
+		assert.strictEqual(makeConfig("/site", { contentdir: "content", module: mounts("extra", "content") }).contentDir, "content");
+		// Hugo reports the folder of the default language
+		assert.strictEqual(makeConfig("/site", { contentdir: "content/de", module: mounts("content/en", "content/de") }).contentDir, "content/de");
+		assert.strictEqual(makeConfig("/site", { contentdir: "content", module: mounts("pages", "extra") }).contentDir, "pages");
+	});
+
 	it("copes with an almost empty config", () => {
 		const config = parseConfig("{\"baseurl\": \"/\"}", "/site");
 

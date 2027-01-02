@@ -40,7 +40,8 @@ export class Overlay {
 
 		// Setting mounts replaces those of the site, so they have to be repeated here
 		const mounts = config.mounts.length > 0 ? config.mounts : [{ source: config.contentDir, target: "content" }];
-		const own = mounts.find((mount) => mount.target === "content") ?? {};
+		// A site can have a folder for each language
+		const own = mounts.find((mount) => mount.target === "content" && mount.source === config.contentDir) ?? {};
 
 		const all = [{ ...own, source: this.content, target: "content" }, ...mounts];
 
