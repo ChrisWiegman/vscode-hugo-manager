@@ -190,34 +190,47 @@ async function commit(remote: Remote, files: string[], message: string): Promise
 
 	const present = ours.filter((file) => fs.existsSync(path.join(remote.top, file)));
 
-	if (present.length > 0) await git(remote.top, ["add", "--", ...literal(present)]);
+	const restore = await rememberStaged(remote, ours);
 
-	// A file that was added but never committed and is gone again isn't known to the commit
-	const known = new Set(split(await git(remote.top, ["ls-files", "-z", "--", ...literal(ours)])));
-	const tracked = new Set(split(await git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...ours])));
-	const names = ours.filter((file) => known.has(file) || tracked.has(file));
+	try {
+		if (present.length > 0) await git(remote.top, ["add", "--", ...literal(present)]);
 
-	// "only" leaves anything else that was staged out of the commit, and still staged after it
-	if (names.length > 0) await git(remote.top, ["commit", "--quiet", "--only", "-m", message, "--", ...literal(names)]);
+		// A file that was added but never committed and is gone again isn't known to the commit
+		const known = new Set(split(await git(remote.top, ["ls-files", "-z", "--", ...literal(ours)])));
+		const tracked = new Set(split(await git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...ours])));
+		const names = ours.filter((file) => known.has(file) || tracked.has(file));
+
+		// "only" leaves anything else that was staged out of the commit, and still staged after it
+		if (names.length > 0) await git(remote.top, ["commit", "--quiet", "--only", "-m", message, "--", ...literal(names)]);
+	} catch (err) {
+		// A hook can refuse the commit, which shouldn't leave the page staged
+		await restore().catch(() => undefined);
+
+		throw err;
+	}
 }
 
-/**
- * Runs something that unstages files, as a rebase with autostash does, and stages them again exactly as
- * they were. The files themselves aren't touched, so parts that weren't staged stay that way.
- */
+/** Remembers how files are staged now. What comes back stages them that way again, without touching the files themselves. */
+async function rememberStaged(remote: Remote, names: string[]): Promise<() => Promise<unknown>> {
+	const entries = new Map(split(await git(remote.top, ["ls-files", "--stage", "-z"])).map((line) => [line.slice(line.indexOf("\t") + 1), line]));
+	const none = "0".repeat((await git(remote.top, ["rev-parse", "HEAD"])).trim().length);
+	const input = names.map((name) => `${entries.get(name) ?? `0 ${none}\t${name}`}\0`).join("");
+
+	return () => git(remote.top, ["update-index", "-z", "--index-info"], input);
+}
+
+/** Runs something that unstages files, as a rebase with autostash does. Parts that weren't staged stay that way. */
 async function keepStaged(remote: Remote, run: () => Promise<void>): Promise<void> {
 	const staged = split(await git(remote.top, ["diff", "--cached", "--name-only", "-z", "--no-renames"]));
 
 	if (staged.length === 0) return run();
 
-	const entries = new Map(split(await git(remote.top, ["ls-files", "--stage", "-z"])).map((line) => [line.slice(line.indexOf("\t") + 1), line]));
-	const none = "0".repeat((await git(remote.top, ["rev-parse", "HEAD"])).trim().length);
-	const input = staged.map((name) => `${entries.get(name) ?? `0 ${none}\t${name}`}\0`).join("");
+	const restore = await rememberStaged(remote, staged);
 
 	try {
 		await run();
 	} finally {
-		await git(remote.top, ["update-index", "-z", "--index-info"], input);
+		await restore();
 	}
 }
 

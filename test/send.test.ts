@@ -217,6 +217,21 @@ describe("sending", function() {
 		assert.deepStrictEqual([...await changedFiles(remote, [image])], [[image, { isNew: false }]]);
 	});
 
+	it("leaves everything staged as it was when a hook refuses the commit", async () => {
+		const hook = path.join(site, ".git/hooks/pre-commit");
+
+		write(site, { "content/new.md": "x", "content/a.md": "staged\n" });
+		git(site, "add", "content/a.md");
+		write(site, { "content/a.md": "staged\nnot staged\n" });
+
+		const before = git(site, "diff", "--cached") + git(site, "status", "--porcelain");
+
+		fs.mkdirSync(path.dirname(hook), { recursive: true });
+		fs.writeFileSync(hook, "#!/bin/sh\necho Nope >&2\nexit 1\n", { mode: 0o755 });
+		await assert.rejects(send(remote, [file("content/new.md"), file("content/a.md")], "Send"), /Nope/);
+		assert.strictEqual(git(site, "diff", "--cached") + git(site, "status", "--porcelain"), before);
+	});
+
 	it("knows what is only on this computer", async () => {
 		write(site, { "content/a.md": "edited\n", "content/new.md": "x", "notes.txt": "2\n" });
 
