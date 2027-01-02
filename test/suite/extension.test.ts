@@ -1446,12 +1446,14 @@ suite("Extension", () => {
 			}
 		});
 
-		test("renames an image on every page that has it", async () => {
+		test("renames an image on every page that has it, and no image of a bundle", async () => {
 			const site = api.sites.current!;
 
 			write("static/cover.jpg", "site");
 			write("content/mixed.md", "---\ntitle: Mixed\n---\n\nOne\r\nTwo\r\nThree\n\n![Cover](/cover.jpg)\n");
 			write("content/marked-image.md", "\uFEFF---\ntitle: Marked\n---\n\n![Cover](/cover.jpg)\n");
+			write("content/own/index.md", "---\ntitle: Own\ncover: cover.jpg\n---\n\n![Cover](cover.jpg) ![Site](/cover.jpg)\n");
+			write("content/own/cover.jpg", "own");
 			await site.refresh();
 
 			const image = (await listImages(root, site.config!, site.pages)).find((item) => item.path === "/cover.jpg")!;
@@ -1460,12 +1462,13 @@ suite("Extension", () => {
 				renamed = await renameImage(site, image);
 			});
 
-			assert.strictEqual(question.message, "Rename cover.jpg to banner.jpg on 2 pages?");
+			assert.strictEqual(question.message, "Rename cover.jpg to banner.jpg on 3 pages?");
 			// Without some of the pages, those would lose the image
 			assert.deepStrictEqual(question.buttons, ["Rename"]);
 			assert.ok(renamed && fs.existsSync(path.join(root, "static/banner.jpg")) && !fs.existsSync(path.join(root, "static/cover.jpg")));
 			assert.match(read("content/mixed.md"), /^!\[Cover\]\(\/banner\.jpg\)$/m);
 			assert.match(read("content/marked-image.md"), /^!\[Cover\]\(\/banner\.jpg\)$/m);
+			assert.strictEqual(read("content/own/index.md"), "---\ntitle: Own\ncover: cover.jpg\n---\n\n![Cover](cover.jpg) ![Site](/banner.jpg)\n");
 		});
 	});
 

@@ -39,7 +39,7 @@ export interface ImageReference {
 	checkAlt: boolean;
 }
 
-function decode(value: string): string {
+export function decode(value: string): string {
 	const clean = value.replace(/[?#].*$/, "");
 
 	try {

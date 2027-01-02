@@ -85,8 +85,8 @@ export async function findSame(root: string, config: SiteConfig, pageFile: strin
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Where the name of an image is in a page, outside code. The folder before it stays the same. */
-export function renameInText(text: string, imagePath: string, name: string, config: Pick<SiteConfig, "baseUrl" | "basePath">): { start: number; end: number }[] {
+/** Where the name of an image is in a page, outside code, with its whole path as it's written. The folder before it stays the same. */
+export function renameInText(text: string, imagePath: string, name: string, config: Pick<SiteConfig, "baseUrl" | "basePath">): { start: number; end: number; written: string }[] {
 	const full = imagePath.replace(/^\//, "");
 	const site = [config.baseUrl.replace(/\/$/, ""), config.basePath.replace(/\/$/, "")].filter(Boolean).map(escape);
 	const start = imagePath.startsWith("/") ? `(?:${site.map((item) => `${item}/|`).join("")}/)?` : "(?:\\./)?";
@@ -97,7 +97,7 @@ export function renameInText(text: string, imagePath: string, name: string, conf
 	return [...withoutCode(text).matchAll(pattern)].map((match) => {
 		const end = match.index + match[0].length;
 
-		return { start: match.index + match[0].lastIndexOf("/") + 1, end };
+		return { start: match.index + match[0].lastIndexOf("/") + 1, end, written: match[0] };
 	}).filter(({ start: from, end }) => text.slice(from, end) !== name);
 }
 

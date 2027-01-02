@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { bundleDir, SiteImage } from "./images";
+import { bundleDir, decode, isExternal, resolveImage, SiteImage } from "./images";
 import { freeName, imageFileName, MAX_IMAGE_SIZE, mentionsOf, renameInText } from "./imageFiles";
 import { displayTitle, SitePage } from "./site";
 import { SiteStore } from "./siteStore";
@@ -61,7 +61,12 @@ export async function renameEdit(store: SiteStore, image: SiteImage, name: strin
 
 		// Places in the text only fit the one VS Code has, which leaves out a byte order mark and has 1 kind of line ending
 		const document = open ?? await vscode.workspace.openTextDocument(page.file);
-		const changes = renameInText(document.getText(), image.path, name, store.config!);
+		const changes = renameInText(document.getText(), image.path, name, store.config!).filter(({ written }) => {
+			const found = isExternal(written) ? undefined : resolveImage(decode(written), page.file, store.root, store.config!);
+
+			// A bundle can have an image of its own with that name
+			return found === undefined || found === image.file;
+		});
 
 		if (changes.length === 0) continue;
 
