@@ -119,7 +119,28 @@ export function resolveImage(reference: string, pageFile: string, root: string, 
 		];
 	});
 
-	return candidates.find((file) => isInside(root, file) && fs.existsSync(file) && fs.statSync(file).isFile());
+	for (const file of candidates) {
+		const found = isInside(root, file) && fs.existsSync(file) && fs.statSync(file).isFile() ? nameOnDisk(file, root) : undefined;
+
+		if (found) return found;
+	}
+
+	return undefined;
+}
+
+/**
+ * The path of a file the way it is on disk, or undefined when only the case of a letter differs. A Mac and
+ * Windows find it then, but the server that builds the site usually doesn't.
+ */
+function nameOnDisk(file: string, root: string): string | undefined {
+	const name = path.relative(root, file);
+	const real = path.relative(fs.realpathSync.native(root), fs.realpathSync.native(file));
+	const plain = (text: string): string => text.normalize("NFC");
+
+	if (plain(name) === plain(real)) return path.join(root, real);
+
+	// Anything else is a link to another place
+	return plain(name).toLowerCase() === plain(real).toLowerCase() ? undefined : file;
 }
 
 /** The folder for new images from the settings of Hugo Image Importer, which has to be part of the site. */

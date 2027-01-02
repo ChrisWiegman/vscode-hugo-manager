@@ -17,6 +17,36 @@ describe("imageReferences", () => {
 	});
 });
 
+describe("resolveImage", () => {
+	const root = tempDir();
+	const find = (name: string): string | undefined => resolveImage(name, path.join(root, "content/a.md"), root, makeConfig(root));
+
+	after(() => fs.rmSync(root, { recursive: true }));
+
+	it("doesn't find a name in another case, as the server that builds the site won't either", () => {
+		write(root, { "assets/Images/desk.jpg": "x" });
+		assert.strictEqual(find("/Images/desk.jpg"), path.join(root, "assets/Images/desk.jpg"));
+		assert.strictEqual(find("/Images/Desk.jpg"), undefined);
+		assert.strictEqual(find("/images/desk.jpg"), undefined);
+	});
+
+	it("finds a name whose accents are written in another way, and follows links", function() {
+		const elsewhere = tempDir();
+
+		write(elsewhere, { "photo.jpg": "x" });
+		fs.symlinkSync(path.join(elsewhere, "photo.jpg"), path.join(root, "assets/linked.jpg"));
+		assert.strictEqual(find("/linked.jpg"), path.join(root, "assets/linked.jpg"));
+		fs.rmSync(elsewhere, { recursive: true });
+
+		if (process.platform !== "darwin") this.skip();
+
+		const name = `${"é".normalize("NFD")}.png`;
+
+		write(root, { [`assets/${name}`]: "x" });
+		assert.strictEqual(find("/é.png".normalize("NFC")), path.join(root, "assets", name));
+	});
+});
+
 describe("importFolder", () => {
 	it("follows the setting, but never out of the site", () => {
 		assert.strictEqual(importFolder("/site", "assets/images"), "assets/images");
