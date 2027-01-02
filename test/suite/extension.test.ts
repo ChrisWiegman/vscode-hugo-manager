@@ -1111,6 +1111,23 @@ suite("Extension", () => {
 		setup(cleanUp);
 		suiteTeardown(cleanUp);
 
+		test("keeps the address of a page that was left right after its title changed", async () => {
+			const page = "content/posts/2020/05-07-left.md";
+
+			write(page, "---\ntitle: Left\ntags:\n  - A\ndate: 2020-05-07T08:00:00Z\n---\n\nText\n");
+			commit();
+			await api.sites.current!.refresh();
+
+			const document = await openPage(page);
+
+			await until(() => api.details.current === document.uri.fsPath, "the panel follows");
+			await panel().receive({ type: "edit", file: document.uri.fsPath, id: "title", value: "Left Behind", edit: 1 });
+			await openPage("content/about.md");
+			await until(() => /^slug: left$/m.test(document.getText()), "slug");
+			assert.doesNotMatch(active().document.getText(), /^slug:/m);
+			await openPage(page);
+		});
+
 		test("keeps line breaks in a field where other pages have 1 line", async () => {
 			const page = (name: string, place: string): void => write(`content/places/${name}.md`, `---\ntitle: ${name}\nplace: ${place}\n---\n\nText\n`);
 

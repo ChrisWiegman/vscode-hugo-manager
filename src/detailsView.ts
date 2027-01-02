@@ -400,7 +400,10 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			void vscode.window.showWarningMessage(errorText(err));
 		}
 
-		if (id.toLowerCase() === "title") this.checkAddress(false, true);
+		if (id.toLowerCase() === "title") {
+			this.keepAddress.add(file);
+			this.checkAddress();
+		}
 
 		void this.publisher.refresh(file);
 	}
@@ -435,22 +438,29 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		return setField(text, field.path, result);
 	}
 
-	/** Looks at the address after typing stops. A title edit keeps the live address unless someone chose otherwise. */
-	private checkAddress(now = false, keep = false): void {
+	/** Looks at the address after typing stops. */
+	private checkAddress(now = false): void {
 		clearTimeout(this.addressTimer);
-		this.keepNext ||= keep;
-		this.addressTimer = setTimeout(() => void this.runAddressCheck(), now ? 0 : ADDRESS_DELAY_MS);
+		this.addressTimer = setTimeout(() => void this.runAddressChecks(), now ? 0 : ADDRESS_DELAY_MS);
 	}
 
-	private keepNext = false;
+	/** Pages whose title was edited here, which keep their live address unless someone chose otherwise. Another page can be open by now. */
+	private readonly keepAddress = new Set<string>();
 
-	private async runAddressCheck(): Promise<void> {
-		const { file, keepNext } = this;
-		const store = file ? this.sites.contentStore(vscode.Uri.file(file)) : undefined;
+	private async runAddressChecks(): Promise<void> {
+		const edited = [...this.keepAddress];
 
-		this.keepNext = false;
+		this.keepAddress.clear();
 
-		if (!file || !store?.config) return;
+		for (const file of edited) await this.runAddressCheck(this.fileOf(file), true);
+
+		if (this.file && !edited.includes(this.file)) await this.runAddressCheck(this.file, false);
+	}
+
+	private async runAddressCheck(file: string, keep: boolean): Promise<void> {
+		const store = this.sites.contentStore(vscode.Uri.file(file));
+
+		if (!store?.config) return;
 
 		try {
 			const document = await vscode.workspace.openTextDocument(file);
@@ -459,12 +469,14 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 			if (document.version !== version) {
 				// Typing went on in the meantime
-				this.checkAddress(false, keepNext);
+				if (keep) this.keepAddress.add(file);
+
+				this.checkAddress();
 
 				return;
 			}
 
-			if (keepNext && found?.keep !== undefined && !found.kept) {
+			if (keep && found?.keep !== undefined && !found.kept) {
 				const { keep: change } = found;
 
 				await this.fold.keep(document.uri, () => applyText(document, change));
