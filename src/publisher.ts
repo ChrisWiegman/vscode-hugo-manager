@@ -13,7 +13,7 @@ import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
 import { Check, checkPage, draftText, movedPath, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, slugify, titledDraftPath, todayText } from "./publish";
 import { sameUrl } from "./search";
-import { changedFiles, checkBranch, committedText, ignoredFiles, isSent, Remote, send, SendError, sentText, trackedFiles, waitingCommits } from "./send";
+import { changedFiles, checkBranch, committedText, fileElsewhere, ignoredFiles, isSent, Remote, send, SendError, sentText, trackedFiles, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { Applied, changePage, PublishHost, Step, takeBack } from "./transaction";
@@ -487,10 +487,14 @@ export class Publisher implements vscode.Disposable {
 
 		if (inFolder && !title && mode !== "revert") to = source;
 
-		const { remote } = store;
+		const isElsewhere = store.remote && await fileElsewhere(store.remote, [file, path.join(store.root, to)]).catch(() => file) !== undefined;
+		const remote = isElsewhere ? undefined : store.remote;
+
+		if (isElsewhere) checks.unshift({ message: "This page isn't in the Git repository of the site but in one of its own, so it can't be sent from here. Use Source Control to send it.", blocks: mode === "update" || mode === "send" || mode === "save" });
+
 		const commits = remote ? await waitingCommits(remote) : [];
 		const { files, gone } = await this.filesToSend(store, remote, { source, to, text: change(text), links, pending, heldImages });
-		const buildNote = this.buildNote(store, mode, files);
+		const buildNote = remote && this.buildNote(store, mode, files);
 
 		if (buildNote) notes.push(buildNote);
 
@@ -803,6 +807,9 @@ export class Publisher implements vscode.Disposable {
 		try {
 			if (id !== "local" && result.remote) await checkBranch(result.remote);
 
+			// The confirmation never offers this for a page that can't be sent
+			if (id !== "local" && store.remote && !result.remote) throw new Error("This page can't be sent from here.");
+
 			const updated: LinkChange[] = [];
 			const change = id === "sendToday" ? result.changeWithToday ?? result.change : result.change;
 
@@ -1025,7 +1032,7 @@ export function checkState(check: Check): CheckState {
 function describe(plan: Plan): CardState {
 	const { mode, result, store } = plan;
 	const { zone } = store;
-	const canSend = store.remote !== undefined;
+	const canSend = result?.remote !== undefined;
 	const blocked = !result || result.checks.some((check) => check.blocks);
 	const verb = { publish: "Publish", schedule: "Schedule", update: "Update", send: "Send", save: saveLabel(store.remote?.host), revert: "Back to Draft" }[mode];
 	const isMove = store.pageFor(plan.file)?.status === "scheduled" && mode === "schedule";

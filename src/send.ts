@@ -71,13 +71,27 @@ export async function findRemote(root: string): Promise<Remote | undefined> {
 
 const split = (output: string): string[] => output.split("\0").filter(Boolean);
 
-function relative(remote: Remote, file: string): string {
+/** The folder of a file, or the closest one that is there, as the folder is gone too when it was moved as a whole. */
+function folderOf(file: string): string {
 	let dir = path.dirname(file);
 
-	// The folder is gone too when a whole folder was moved
 	while (!fs.existsSync(dir) && dir !== path.dirname(dir)) dir = path.dirname(dir);
 
+	return dir;
+}
+
+function relative(remote: Remote, file: string): string {
+	const dir = folderOf(file);
+
 	return toPosix(path.relative(remote.top, path.join(fs.realpathSync(dir), path.relative(dir, file))));
+}
+
+/** The first of these files that belongs to another repository than the site, as in a submodule. Git leaves those out without a word. */
+export async function fileElsewhere(remote: Remote, files: string[]): Promise<string | undefined> {
+	const dirs = [...new Set(files.map(folderOf))];
+	const tops = await Promise.all(dirs.map(async (dir) => fs.realpathSync((await git(dir, ["rev-parse", "--show-toplevel"])).trim())));
+
+	return files.find((file) => tops[dirs.indexOf(folderOf(file))] !== remote.top);
 }
 
 /** Git on a Mac writes accents as 1 character, where the disk can have them as 2. */
@@ -325,6 +339,11 @@ export async function send(remote: Remote, files: string[], message: string): Pr
 	}
 
 	await checkBranch(remote);
+
+	const elsewhere = await fileElsewhere(remote, files);
+
+	if (elsewhere) throw new SendError(`${path.basename(elsewhere)} is in a Git repository of its own, so it can't be sent along with the site. Use Source Control to send it.`, true);
+
 	await commit(remote, files, message);
 
 	const target = (await git(remote.top, ["config", `branch.${remote.branch}.merge`])).trim();

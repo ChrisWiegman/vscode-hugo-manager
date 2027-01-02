@@ -119,6 +119,7 @@ None of these are needed, and each works without Kana CMS too:
 - JSON front matter can only be edited in the file. So can fields more than 1 level deep.
 - Only Markdown pages can be edited with it.
 - On a site with several content folders, only the main one is used.
+- Pages in a Git submodule can't be sent from here. Use Source Control for those.
 - There's nothing yet to manage translations on a site with more than 1 language.
 - Build times and build results are only read from GitHub workflows.
 - On a site whose dates have no time, a draft can't be pencilled in for today, as it looks the same as one you just started.

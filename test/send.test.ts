@@ -205,6 +205,23 @@ describe("sending", function() {
 		assert.strictEqual(git(path.join(dir, "remote.git"), "rev-list", "--count", "main"), "2");
 	});
 
+	it("never says that a file in a submodule was sent", async () => {
+		const sub = path.join(dir, "sub");
+
+		write(sub, { "x.md": "x" });
+		git(sub, "init", "--quiet");
+		identify(sub);
+		git(sub, "add", "-A");
+		git(sub, "commit", "--quiet", "-m", "Sub");
+		git(site, "-c", "protocol.file.allow=always", "submodule", "add", "--quiet", sub, "content/notes");
+		git(site, "commit", "--quiet", "-m", "Add sub");
+		git(site, "push", "--quiet");
+		write(site, { "content/a.md": "edited\n", "content/notes/deep/b.md": "b" });
+
+		await assert.rejects(send(remote, [file("content/a.md"), file("content/notes/deep/b.md")], "Send"), /b\.md is in a Git repository of its own/);
+		assert.strictEqual(git(site, "log", "-1", "--format=%s"), "Add sub");
+	});
+
 	it("finds a changed file whose accents are written as 2 characters", async function() {
 		// Elsewhere these are 2 different files
 		if (process.platform !== "darwin") this.skip();

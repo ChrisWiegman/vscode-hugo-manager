@@ -1181,6 +1181,26 @@ suite("Extension", () => {
 			assert.deepStrictEqual(lastSent(), ["A\tcontent/drafts/gone/index.md", `D\t${day}/extra.csv`, `D\t${day}/index.md`]);
 		});
 
+		test("refuses to send a page in a repository of its own before anything changes", async () => {
+			const draft = "---\ntitle: Inside\ndraft: true\n---\n\nText\n";
+
+			write("content/notes/inside.md", draft);
+			execFileSync("git", ["init", "--quiet"], { cwd: path.join(root, "content/notes") });
+			await api.sites.current!.refresh();
+			await openPage("content/notes/inside.md");
+			await run("send");
+			assert.match(message(), /isn't in the Git repository of the site/);
+			assert.deepStrictEqual(cardOf("content/notes/inside.md").confirm, []);
+
+			// It can still be published here
+			await run("publish");
+			assert.match(message(), /isn't in the Git repository of the site/);
+			assert.deepStrictEqual(cardOf("content/notes/inside.md").confirm.map((button) => button.id), ["local"]);
+			assert.strictEqual(cardOf("content/notes/inside.md").sends, undefined);
+			await api.publisher.confirm("send");
+			assert.strictEqual(read("content/notes/inside.md"), draft);
+		});
+
 		test("keeps the address of a page that was left right after its title changed", async () => {
 			const page = "content/posts/2020/05-07-left.md";
 
