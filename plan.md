@@ -398,7 +398,7 @@ One confirmation shows the date, time zone, final URL, files, outgoing commits a
 - **Edits to a published page** get an **Update** button that does the same.
 - **Pages outside a section** can also be updated with today's date, as a page like Now says when it last changed. It's a second button, so fixing a typo doesn't change the date.
 - **Drafts can be saved online** without publishing them. Skip editorial requirements while retaining file and Git safety checks.
-- **A page that moved but wasn't sent** remembers where it was, so sending it later also removes the old file.
+- **A page that moved but wasn't sent** remembers where it was, so sending it later also removes the old file. This includes pages moved in the Explorer and moves that were undone. A page undone back into the drafts folder is published again, never updated there.
 - **Without Git or a remote,** the button isn't there.
 
 On chriswiegman.com, a qualifying push to `main` triggers deployment. Show the expected effect before sending.

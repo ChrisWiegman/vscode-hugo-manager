@@ -17,7 +17,7 @@ import { activeFile, Backup, SiteManager, SiteStore } from "./siteStore";
 import { pageStats, statsText } from "./stats";
 import { hasCommit, sentCommit, sentText } from "./send";
 import { suggestTerms } from "./terms";
-import { ContentType, detectFields, Field, termsInUse } from "./types";
+import { ContentType, detectFields, draftFolderOf, Field, termsInUse } from "./types";
 import { applyText, backupText, errorText, movedTo, statusLabel, webviewHtml } from "./ui";
 
 const REFRESH_DELAY_MS = 60;
@@ -559,6 +559,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		const waits = backup === "local" || backup === "changed";
 		const isDraft = page ? page.status === "draft" : getField(data, ["draft"]) === true;
 		const status = !page && !isDraft ? "none" : page?.kind === "resource" ? "none" : isDraft ? "draft" : page!.status;
+		// Undoing that a page was published can leave it here
+		const isStuck = page?.kind === "page" && !isDraft && draftFolderOf(page.source, store.types) !== undefined;
 		// Seeing the page online says more than any schedule
 		const isSeen = this.live?.file === file && this.live.rows.some((row) => row.label === "Page" && row.state === "ok");
 		const state: Omit<DetailsState, "edit"> = {
@@ -567,17 +569,17 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 				file,
 				type: page?.kind === "home" ? "Home page" : page?.kind === "section" ? "Section" : type?.singular ?? "Page",
 				status,
-				statusText: (isSeen ? undefined : waitText(store, page)) ?? pencilText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
+				statusText: isStuck ? "Not a draft, but still in the drafts folder" : (isSeen ? undefined : waitText(store, page)) ?? pencilText(store, page) ?? statusText(status, page?.publishDate ?? page?.date, store.zone),
 				backup: describeBackup(backup, isDraft, store.remote?.host),
 				address: page?.url,
-				addressIsLive: page?.status === "published" && (isSeen || !store.waitOf(page)),
+				addressIsLive: !isStuck && page?.status === "published" && (isSeen || !store.waitOf(page)),
 			},
 			fields: [],
 			checks: [],
 			linksTo: [],
 			linkedFrom: [],
 			related: [],
-			actions: page?.kind === "page" || isDraft ? isDraft ? draftActions(waits, store.remote?.host) : actionsFor(status, backup) : [],
+			actions: isStuck ? [...draftActions(false, undefined), BACK_TO_DRAFT] : page?.kind === "page" || isDraft ? isDraft ? draftActions(waits, store.remote?.host) : actionsFor(status, backup) : [],
 			card: this.publisher.cardFor(file),
 		};
 
@@ -821,6 +823,8 @@ function describeBackup(backup: Backup | undefined, isDraft: boolean, host: stri
 	};
 }
 
+const BACK_TO_DRAFT: Button = { id: "revert", label: "Back to Draft" };
+
 function draftActions(canSave: boolean, host: string | undefined): Button[] {
 	return [
 		{ id: "publish", label: "Publish", primary: true },
@@ -837,12 +841,12 @@ function actionsFor(status: string, backup: Backup | undefined): Button[] {
 			...waits ? [{ id: "send", label: "Send", primary: true }] : [],
 			{ id: "schedule", label: "Change Date…" },
 			{ id: "publish", label: "Publish Now" },
-			{ id: "revert", label: "Back to Draft" },
+			BACK_TO_DRAFT,
 		];
 		case "published":
 		case "expired": return [
 			...waits ? [backup === "changed" ? { id: "update", label: "Update", primary: true } : { id: "send", label: "Send", primary: true }] : [],
-			{ id: "revert", label: "Back to Draft" },
+			BACK_TO_DRAFT,
 		];
 		default: return [];
 	}

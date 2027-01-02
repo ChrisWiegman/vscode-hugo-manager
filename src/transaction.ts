@@ -21,6 +21,25 @@ export interface Step {
 	undo(): Promise<void>;
 }
 
+/** Where pages were before they moved, by where they are now. */
+export type Moves = Record<string, string[]>;
+
+/** Adds files that got another place. Hearing about the same move twice changes nothing. */
+export function followMoves(moves: Moves, renames: [from: string, to: string][]): Moves {
+	const result = { ...moves };
+
+	for (const [from, to] of renames) {
+		if (from === to || (!result[from] && result[to]?.includes(from))) continue;
+
+		const places = [...result[from] ?? [], from].filter((place) => place !== to);
+
+		delete result[from];
+		result[to] = [...new Set(places)];
+	}
+
+	return result;
+}
+
 export class PublishError extends Error {}
 
 /** Takes a change back out of a text and keeps what was typed since. */

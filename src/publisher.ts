@@ -16,7 +16,7 @@ import { sameUrl } from "./search";
 import { changedFiles, checkBranch, committedText, fileElsewhere, ignoredFiles, isSent, Remote, send, SendError, sentText, trackedFiles, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
-import { Applied, changePage, PublishHost, Step, takeBack } from "./transaction";
+import { Applied, changePage, followMoves, Moves, PublishHost, Step, takeBack } from "./transaction";
 import { ContentType, draftFolderOf } from "./types";
 import { applyText, errorText } from "./ui";
 
@@ -167,18 +167,9 @@ export class Publisher implements vscode.Disposable {
 
 		const title = String(getField(readFrontMatter(document.getText())?.data ?? {}, ["title"]) ?? "");
 		const updated: LinkChange[] = [];
-		const before = this.moves(store);
 		const steps: Step[] = links.map((link) => linkStep(link, store.config!, () => updated.push(link)));
 
-		// Right after the move, so the draft never looks like it isn't online
-		if (store.remote) {
-			steps.unshift({
-				run: () => this.rememberMove(store, source, to),
-				undo: async () => this.state.update(`${MOVED_KEY}:${store.root}`, before),
-			});
-		}
-
-		await changePage(new EditorHost(store, file), source, to, (text) => text, steps);
+		await changePage(this.hostFor(store, file), source, to, (text) => text, steps);
 		this.followTitle(store, file, to, title, url);
 
 		if (store.remote) {
@@ -236,6 +227,10 @@ export class Publisher implements vscode.Disposable {
 		return (await this.unfinishedLinks(store, links, pending)).size > 0 ? stay : { to, links, url };
 	}
 
+	private hostFor(store: SiteStore, file: string): EditorHost {
+		return new EditorHost(store, file, (from, to) => this.rememberMoves(store, [[from, to]]));
+	}
+
 	cardFor(file: string): CardState | undefined {
 		return this.plan?.file === file ? describe(this.plan) : undefined;
 	}
@@ -257,7 +252,8 @@ export class Publisher implements vscode.Disposable {
 			return;
 		}
 
-		if (mode === "publish" && page?.status === "published") {
+		// One that is still in the drafts folder, such as after undoing that it moved, has no place on the site yet
+		if (mode === "publish" && page?.status === "published" && !draftFolderOf(page.source, store.types)) {
 			void vscode.window.showInformationMessage("This page is already published.");
 
 			return;
@@ -423,7 +419,9 @@ export class Publisher implements vscode.Disposable {
 
 		if (mode === "schedule" && address?.status === "scheduled" && address.expiryDate && new Date(address.expiryDate) <= date) checks.push({ message: "The expiry date comes before this one, so this page won't appear." });
 
-		if (mode === "update" && await this.addresses.check(store, document).then((found) => found && !found.kept)) {
+		if ((mode === "update" || mode === "send") && inFolder) checks.unshift({ message: "This page is still in the drafts folder. Use Publish, which moves it to where it belongs.", blocks: true });
+
+		if (mode === "update" && !inFolder && await this.addresses.check(store, document).then((found) => found && !found.kept)) {
 			checks.unshift({ message: "This changes the page's address. Choose what to do with the old one first.", blocks: true });
 		}
 
@@ -519,14 +517,42 @@ export class Publisher implements vscode.Disposable {
 		return this.moves(store)[source] ?? [];
 	}
 
-	private moves(store: SiteStore): Record<string, string[]> {
-		return this.state.get<Record<string, string[]>>(`${MOVED_KEY}:${store.root}`) ?? {};
+	private moves(store: SiteStore): Moves {
+		return this.state.get<Moves>(`${MOVED_KEY}:${store.root}`) ?? {};
 	}
 
-	private async rememberMove(store: SiteStore, from: string, to: string): Promise<void> {
-		const { [from]: earlier = [], ...others } = this.moves(store);
+	private async rememberMoves(store: SiteStore, renames: [from: string, to: string][]): Promise<void> {
+		if (!store.remote || renames.length === 0) return;
 
-		await this.state.update(`${MOVED_KEY}:${store.root}`, { ...others, [to]: [...new Set([...earlier, from])].filter((source) => source !== to) });
+		const links = { ...this.allLinks(store) };
+
+		// Pages that go along with this one still do after someone else moved it
+		for (const [from, to] of renames) {
+			if (!links[from]) continue;
+
+			links[to] = links[from];
+			delete links[from];
+		}
+
+		await Promise.all([
+			this.state.update(`${MOVED_KEY}:${store.root}`, followMoves(this.moves(store), renames)),
+			this.state.update(`${LINKS_KEY}:${store.root}`, links),
+		]);
+	}
+
+	/** Remembers a file or folder that VS Code moved, as people also rename pages in the Explorer and undo what this extension did. */
+	async noteRename(store: SiteStore, from: string, to: string): Promise<void> {
+		if (!isInside(store.root, from)) return;
+
+		const inFolder = fs.statSync(to, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(to, { recursive: true, encoding: "utf8" }) : [""];
+		const renames = inFolder
+			.map((name): [string, string] => [store.sourceOf(path.join(from, name)), store.sourceOf(path.join(to, name))])
+			.filter(([, source]) => /\.(?:md|markdown)$/i.test(source));
+
+		// Without waiting, or a page that is sent right now would be remembered after that
+		if (!store.config) await store.ready();
+
+		await this.rememberMoves(store, renames);
 	}
 
 	private async forgetMoves(store: SiteStore, sent: string[]): Promise<void> {
@@ -815,18 +841,15 @@ export class Publisher implements vscode.Disposable {
 
 			if (mode === "send") {
 				// What was shown includes text that isn't saved yet
-				await new EditorHost(store, file).save();
+				await this.hostFor(store, file).save();
 			} else {
 				const steps = result.links.map((link) => linkStep(link, store.config!, () => updated.push(link)));
 
 				// The confirmation belongs to the new path from here on
-				await this.fold.keep(vscode.Uri.file(file), () => changePage(new EditorHost(store, file), result.source, result.to, change, steps));
+				await this.fold.keep(vscode.Uri.file(file), () => changePage(this.hostFor(store, file), result.source, result.to, change, steps));
 			}
 
-			// Sending can come much later, and the old file has to go from the site then too
 			if (result.to !== result.source) this.followTitle(store, file, result.to, result.title, result.address?.url);
-
-			if (result.to !== result.source && store.remote) await this.rememberMove(store, result.source, result.to);
 
 			if (store.remote) await this.rememberLinks(store, result, updated.filter((link) => link.sends));
 
@@ -987,7 +1010,8 @@ function linkStep(link: Result["links"][number], config: SiteConfig, onSaved: ()
 class EditorHost implements PublishHost {
 	private document?: vscode.TextDocument;
 
-	constructor(private readonly store: SiteStore, private file: string) {}
+	/** Calls onMoved right after a move, so the page never looks like it isn't online. */
+	constructor(private readonly store: SiteStore, private file: string, private readonly onMoved: (from: string, to: string) => Promise<void>) {}
 
 	exists(source: string): Promise<boolean> {
 		return Promise.resolve(fs.existsSync(path.join(this.store.root, movedPath(source))));
@@ -1020,6 +1044,7 @@ class EditorHost implements PublishHost {
 		// This only removes a folder that is empty now
 		if (isBundleFile(from) && !asFolder) await fs.promises.rmdir(path.dirname(uri(from).fsPath)).catch(() => undefined);
 
+		await this.onMoved(from, to);
 		this.file = path.join(this.store.root, to);
 		this.document = await vscode.workspace.openTextDocument(this.file);
 	}

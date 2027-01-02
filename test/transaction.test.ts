@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { Applied, changePage, PublishHost, Step, takeBack } from "../src/transaction";
+import { Applied, changePage, followMoves, PublishHost, Step, takeBack } from "../src/transaction";
 
 /** Keeps files in memory and fails on the nth operation. */
 class FakeHost implements PublishHost {
@@ -128,5 +128,23 @@ describe("takeBack", () => {
 
 	it("refuses when the same part was edited", () => {
 		assert.throws(() => takeBack("draft: maybe\n\nText", applied), /edited in the meantime/);
+	});
+});
+
+describe("followMoves", () => {
+	it("remembers every place since the page was sent, and hears about a move only once", () => {
+		const first = followMoves({}, [["posts/a.md", "drafts/a.md"]]);
+		const twice = followMoves(first, [["posts/a.md", "drafts/a.md"]]);
+
+		assert.deepStrictEqual(first, { "drafts/a.md": ["posts/a.md"] });
+		assert.deepStrictEqual(twice, first);
+		assert.deepStrictEqual(followMoves(twice, [["drafts/a.md", "drafts/b.md"]]), { "drafts/b.md": ["posts/a.md", "drafts/a.md"] });
+	});
+
+	it("never lists the place a page is back in, and leaves other pages alone", () => {
+		const moves = { "drafts/a.md": ["posts/a.md"], "posts/c.md": ["posts/b.md"] };
+
+		assert.deepStrictEqual(followMoves(moves, [["drafts/a.md", "posts/a.md"]]), { "posts/a.md": ["drafts/a.md"], "posts/c.md": ["posts/b.md"] });
+		assert.deepStrictEqual(moves["drafts/a.md"], ["posts/a.md"]);
 	});
 });

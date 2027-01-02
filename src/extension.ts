@@ -94,6 +94,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Export
 		images,
 		new DraftNames(sites, publisher, details, log),
 		imagePaste.register(),
+		vscode.workspace.onDidRenameFiles(({ files }) => {
+			for (const { oldUri, newUri } of files) {
+				const store = sites.storeFor(newUri);
+
+				if (store) publisher.noteRename(store, oldUri.fsPath, newUri.fsPath).catch((err: unknown) => log.error(errorText(err)));
+			}
+		}),
 		register("find", () => withSite(findPage)),
 		register("linkToPage", () => {
 			const editor = vscode.window.activeTextEditor;

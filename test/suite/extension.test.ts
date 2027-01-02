@@ -992,6 +992,7 @@ suite("Extension", () => {
 	};
 	const openPage = async (name: string): Promise<vscode.TextDocument> => (await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, name)), { preview: false })).document;
 	const cardOf = (name: string): NonNullable<ReturnType<TestApi["publisher"]["cardFor"]>> => api.publisher.cardFor(path.join(root, name))!;
+	const online = (name: string): string[] => git("ls-tree", "-r", "--name-only", "origin/main").split("\n").filter((file) => file.includes(name));
 	const cleanUp = async (): Promise<void> => {
 		api.publisher.cancel();
 		await vscode.commands.executeCommand("workbench.action.files.revert");
@@ -1105,6 +1106,95 @@ suite("Extension", () => {
 			assert.doesNotMatch(read(relative()), /^draft: true$/m);
 			assert.match(read(relative()), /^Text\ntyped 1\ntyped 2$/m);
 			assert.ok(!fs.existsSync(path.join(root, page)));
+		});
+	});
+
+	suite("Pages that move in other ways", () => {
+		setup(cleanUp);
+		suiteTeardown(cleanUp);
+
+		const rename = async (from: string, to: string): Promise<void> => {
+			const edit = new vscode.WorkspaceEdit();
+
+			edit.renameFile(vscode.Uri.file(path.join(root, from)), vscode.Uri.file(path.join(root, to)));
+			await vscode.workspace.applyEdit(edit);
+			await api.sites.current!.refresh();
+		};
+		const dated = (title: string, more = ""): string => `---\ntitle: ${title}\ntags:\n  - A\ndate: 2020-05-07T08:00:00Z\n${more}---\n\nText\n`;
+
+		test("publishes a page again after undoing that it moved, and leaves 1 copy online", async () => {
+			const draft = "content/drafts/undo-me.md";
+
+			write(draft, "---\ntitle: Undo Me\ntags:\n  - A\ndraft: true\n---\n\nText\n");
+			await api.sites.current!.refresh();
+			await openPage(draft);
+			await run("publish");
+			await api.publisher.confirm("send");
+			await until(() => relative().startsWith("content/posts/"), "published");
+
+			const published = relative();
+
+			await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup");
+			await vscode.commands.executeCommand("undo");
+			await until(() => fs.existsSync(path.join(root, draft)), "undone");
+			await until(() => vscode.window.activeTextEditor !== undefined && relative() === draft && api.details.current === path.join(root, draft), "the panel follows");
+			await api.sites.current!.refresh();
+			assert.doesNotMatch(read(draft), /^draft: true$/m);
+
+			const state = await api.details.describe();
+
+			assert.deepStrictEqual(state.actions.map((action) => action.id), ["publish", "schedule", "revert"]);
+			assert.match(state.page!.statusText, /still in the drafts folder/);
+
+			for (const mode of ["send", "update"]) {
+				await run(mode);
+				assert.match(message(), /still in the drafts folder. Use Publish/);
+				assert.deepStrictEqual(cardOf(draft).confirm, []);
+			}
+
+			await run("publish");
+			assert.deepStrictEqual(cardOf(draft).sends?.files, [{ name: published, change: "changed" }]);
+			assert.deepStrictEqual(cardOf(draft).checks.filter((check) => check.blocks), []);
+			await api.publisher.confirm("send");
+			await until(() => relative() === published, "published again");
+			assert.deepStrictEqual(online("undo-me"), [published]);
+			assert.strictEqual(git("status", "--porcelain", "content"), "");
+		});
+
+		test("removes the old file of a page that was renamed in the Explorer, and nothing once it's back", async () => {
+			const [from, to] = ["content/posts/2020/05-07-before.md", "content/posts/2020/05-07-after.md"];
+
+			write(from, dated("Before"));
+			commit();
+			await api.sites.current!.refresh();
+			await rename(from, to);
+			assert.strictEqual(api.sites.current!.backupOf(path.join(root, to)), "changed");
+			await rename(to, from);
+			assert.strictEqual(api.sites.current!.backupOf(path.join(root, from)), "saved");
+			assert.strictEqual(git("status", "--porcelain", "content"), "");
+
+			await rename(from, to);
+			await openPage(to);
+			await run("update");
+			assert.deepStrictEqual(cardOf(to).sends?.files, [{ name: to, change: "moved" }]);
+			await api.publisher.confirm("send");
+			assert.deepStrictEqual(lastSent(), [`A\t${to}`, `D\t${from}`]);
+			assert.strictEqual(git("status", "--porcelain", "content"), "");
+		});
+
+		test("follows the pages in a folder that is renamed, and sends only 1 of them", async () => {
+			write("content/trips/one.md", dated("One"));
+			write("content/trips/two/index.md", dated("Two"));
+			write("content/trips/two/photo.png", "1");
+			commit();
+			await api.sites.current!.refresh();
+			await rename("content/trips", "content/travel");
+			await openPage("content/travel/two/index.md");
+			await run("update");
+			assert.deepStrictEqual(cardOf("content/travel/two/index.md").sends?.files, [{ name: "content/travel/two/index.md", change: "moved" }, { name: "content/travel/two/photo.png", change: "moved" }]);
+			await api.publisher.confirm("send");
+			assert.deepStrictEqual(lastSent(), ["A\tcontent/travel/two/index.md", "A\tcontent/travel/two/photo.png", "D\tcontent/trips/two/index.md", "D\tcontent/trips/two/photo.png"]);
+			assert.strictEqual(api.sites.current!.backupOf(path.join(root, "content/travel/one.md")), "changed");
 		});
 	});
 
