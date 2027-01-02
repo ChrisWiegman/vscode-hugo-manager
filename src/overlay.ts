@@ -30,6 +30,7 @@ export class Overlay {
 	private readonly content: string;
 	/** Files to write again, by path. */
 	private readonly repeats = new Map<string, NodeJS.Timeout>();
+	private isDisposed = false;
 
 	constructor(private readonly root: string, private readonly config: SiteConfig) {
 		this.dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), PREFIX));
@@ -62,6 +63,9 @@ export class Overlay {
 	}
 
 	write(source: string, text: string): void {
+		// This would bring the folder back
+		if (this.isDisposed) return;
+
 		const file = this.pathFor(source);
 		const isNewFolder = fs.mkdirSync(path.dirname(file), { recursive: true }) !== undefined;
 
@@ -117,6 +121,7 @@ export class Overlay {
 	}
 
 	dispose(): void {
+		this.isDisposed = true;
 		this.stopRepeats();
 		fs.rmSync(this.dir, { recursive: true, force: true, maxRetries: 3 });
 	}

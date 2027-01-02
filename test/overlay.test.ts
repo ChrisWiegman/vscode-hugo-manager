@@ -32,13 +32,16 @@ describe("Overlay", () => {
 		assert.ok(!fs.existsSync(overlay.dir));
 	});
 
-	it("goes with the folder of the language that is used", () => {
+	it("goes with the folder of the language that is used, and stays away once it's removed", () => {
 		const mounts = [{ source: "content/en", target: "content", lang: "en" }, { source: "content/de", target: "content", lang: "de" }];
 		const overlay = new Overlay(root, makeConfig(root, { contentdir: "content/de", module: { mounts } }));
 		const written = JSON.parse(fs.readFileSync(overlay.configFile, "utf8"));
 
 		assert.strictEqual(written.module.mounts[0].lang, "de");
 		overlay.dispose();
+		// Text that was on its way when the preview closed
+		overlay.write("content/de/a.md", "x");
+		assert.ok(!fs.existsSync(overlay.dir));
 	});
 
 	it("doesn't mind when a new file is gone before it's written again", async () => {
