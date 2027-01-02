@@ -112,6 +112,48 @@ export async function changedFiles(remote: Remote, files: string[]): Promise<Map
 	return new Map((await changes(remote, files.map((file) => relative(remote, file)))).filter(({ name }) => names.has(plain(name))).map(({ name, isNew }) => [names.get(plain(name))!, { isNew }]));
 }
 
+/** Everything Git has of these files and folders, also what isn't on disk anymore, as absolute paths in the folder of the site. */
+export async function trackedFiles(remote: Remote, dir: string, files: string[]): Promise<string[]> {
+	if (files.length === 0) return [];
+
+	const names = files.map((file) => relative(remote, file));
+	const [added, committed] = await Promise.all([
+		git(remote.top, ["ls-files", "-z", "--", ...literal(names)]).then(split),
+		git(remote.top, ["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...names]).then(split),
+	]);
+	const folder = relative(remote, dir);
+
+	return [...new Set([...added, ...committed])].map((file) => path.join(path.resolve(dir), path.posix.relative(folder, file)));
+}
+
+/** Which of these files Git is told to ignore. They don't have to exist yet. */
+export async function ignoredFiles(remote: Remote, files: string[]): Promise<Set<string>> {
+	if (files.length === 0) return new Set();
+
+	const names = files.map((file) => relative(remote, file));
+	// Git also fails when there are none
+	const ignored = new Set(split(await git(remote.top, ["check-ignore", "-z", "--stdin"], names.map((name) => `${name}\0`).join("")).catch(() => "")).map(plain));
+
+	return new Set(files.filter((_, i) => ignored.has(plain(names[i]))));
+}
+
+/** Whether a file is the same as the one that was sent under this name. */
+export async function isSent(remote: Remote, file: string, sentAs: string): Promise<boolean> {
+	const name = relative(remote, sentAs);
+
+	try {
+		const [now, sent] = await Promise.all([
+			// Git can store a file in another form, such as with other line endings
+			git(remote.top, ["hash-object", `--path=${name}`, "--", file]),
+			git(remote.top, ["rev-parse", "--verify", "--quiet", `${remote.upstream}:${name}`]),
+		]);
+
+		return now === sent;
+	} catch {
+		return false;
+	}
+}
+
 /** Files in the folder that only exist on this computer in their current form, as absolute paths. */
 export async function unsentFiles(remote: Remote, dir: string): Promise<Set<string>> {
 	const folder = relative(remote, dir);

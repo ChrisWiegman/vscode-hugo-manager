@@ -13,7 +13,7 @@ import { CardMode, CardState, CheckState } from "./messages";
 import { predictPage } from "./overlay";
 import { Check, checkPage, draftText, movedPath, nextFreeDay, ownName, pickedDate, plannedDays, publishedPath, publishText, slugify, titledDraftPath, todayText } from "./publish";
 import { sameUrl } from "./search";
-import { changedFiles, checkBranch, committedText, Remote, send, SendError, sentText, waitingCommits } from "./send";
+import { changedFiles, checkBranch, committedText, ignoredFiles, isSent, Remote, send, SendError, sentText, trackedFiles, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
 import { Applied, changePage, PublishHost, Step, takeBack } from "./transaction";
@@ -59,7 +59,7 @@ interface PendingLink {
 interface FileChange {
 	/** Path from the root of the site. */
 	name: string;
-	change: "new" | "changed" | "moved";
+	change: "new" | "changed" | "moved" | "removed";
 	/** Where the site has it now. */
 	from?: string;
 	/** What it will hold, or undefined to show the file as it is. */
@@ -80,7 +80,10 @@ interface Result {
 	pending: PendingLink[];
 	/** Changed images that other pages use too, which stay here. */
 	heldImages: Set<string>;
+	/** Everything that is sent, along with what is in "gone". */
 	files: FileChange[];
+	/** Files that aren't where Git has them anymore, from the root of the site. */
+	gone: string[];
 	/** Subjects of commits that are waiting and go along. */
 	commits: string[];
 	checks: Check[];
@@ -486,12 +489,12 @@ export class Publisher implements vscode.Disposable {
 
 		const { remote } = store;
 		const commits = remote ? await waitingCommits(remote) : [];
-		const files = await this.filesToSend(store, { source, to, text: change(text), links, pending, heldImages });
+		const { files, gone } = await this.filesToSend(store, remote, { source, to, text: change(text), links, pending, heldImages });
 		const buildNote = this.buildNote(store, mode, files);
 
 		if (buildNote) notes.push(buildNote);
 
-		return { remote, source, to, date, change, changeWithToday, address, links, pending, heldImages, files, commits, checks, notes, title };
+		return { remote, source, to, date, change, changeWithToday, address, links, pending, heldImages, files, gone, commits, checks, notes, title };
 	}
 
 	/** Whether a version that isn't a draft was sent before, here or where the page used to be. */
@@ -522,17 +525,33 @@ export class Publisher implements vscode.Disposable {
 		await this.state.update(`${MOVED_KEY}:${store.root}`, { ...others, [to]: [...new Set([...earlier, from])].filter((source) => source !== to) });
 	}
 
-	private async forgetMove(store: SiteStore, source: string): Promise<void> {
-		const others = Object.entries(this.moves(store)).filter(([name]) => name !== source);
+	private async forgetMoves(store: SiteStore, sent: string[]): Promise<void> {
+		const others = Object.entries(this.moves(store)).filter(([name]) => !sent.includes(name));
 
 		await this.state.update(`${MOVED_KEY}:${store.root}`, Object.fromEntries(others));
 	}
 
-	/** Every file that goes along, in the order that matters to people. */
-	private async filesToSend(store: SiteStore, plan: Pick<Result, "source" | "to" | "links" | "pending" | "heldImages"> & { text: string }): Promise<FileChange[]> {
-		const { remote } = store;
+	/** Everything Git has in the old places of a page, which goes from the site when the page is sent. */
+	private async leftBehind(store: SiteStore, remote: Remote, source: string, to: string): Promise<string[]> {
+		const exists = (name: string): boolean => fs.existsSync(path.join(store.root, name));
+		const old: string[] = [];
 
-		if (!remote) return [];
+		for (const place of [source, ...this.movedFrom(store, source)]) {
+			// Something new can be in the old place by now, which isn't part of this page
+			if (place === to || (place !== source && exists(place))) continue;
+
+			old.push(place);
+
+			// The other files of a bundle move along with it, unless someone only moved the page
+			if (isBundleFile(place) && (place === source ? isBundleFile(to) : !exists(movedPath(place)))) old.push(movedPath(place));
+		}
+
+		return (await trackedFiles(remote, store.root, old.map((name) => path.join(store.root, name)))).map((file) => store.sourceOf(file));
+	}
+
+	/** Every file that goes along, in the order that matters to people. Nothing else may be sent. */
+	private async filesToSend(store: SiteStore, remote: Remote | undefined, plan: Pick<Result, "source" | "to" | "links" | "pending" | "heldImages"> & { text: string }): Promise<Pick<Result, "files" | "gone">> {
+		if (!remote) return { files: [], gone: [] };
 
 		const { source, to, text } = plan;
 		const isOnlineAt = (name: string): boolean => store.online.has(path.join(store.root, name.normalize("NFC"))) || store.online.has(path.join(store.root, name));
@@ -546,15 +565,21 @@ export class Publisher implements vscode.Disposable {
 		if (isBundleFile(source) && (from !== to || to !== source)) {
 			// A bundle moves as a whole folder
 			const dir = path.posix.dirname(source);
+			const names = (await fs.promises.readdir(path.join(store.root, dir), { recursive: true }).catch(() => [])).map(toPosix)
+				.filter((name) => path.posix.join(dir, name) !== source && fs.statSync(path.join(store.root, dir, name)).isFile());
+			const targetOf = (name: string): string => path.posix.join(path.posix.dirname(to), name);
+			const ignored = await ignoredFiles(remote, names.map((name) => path.join(store.root, targetOf(name))));
 
-			for (const name of await fs.promises.readdir(path.join(store.root, dir), { recursive: true }).catch(() => [])) {
-				const own = path.posix.join(dir, toPosix(name));
+			for (const name of names) {
+				const target = targetOf(name);
+				const old = [to, ...earlier].map((item) => path.posix.join(path.posix.dirname(item), name)).find(isOnlineAt);
 
-				if (own === source || !fs.statSync(path.join(store.root, own)).isFile()) continue;
+				if (!old && ignored.has(path.join(store.root, target))) continue;
 
-				const old = earlier.map((item) => path.posix.join(path.posix.dirname(item), toPosix(name))).find(isOnlineAt);
+				// It can be back where it was without any changes
+				if (old === target && await isSent(remote, path.join(store.root, dir, name), path.join(store.root, target))) continue;
 
-				add({ name: path.posix.join(path.posix.dirname(to), toPosix(name)), change: old ? "moved" : "new", from: old });
+				add({ name: target, change: !old ? "new" : old === target ? "changed" : "moved", from: old });
 			}
 		}
 
@@ -579,7 +604,13 @@ export class Publisher implements vscode.Disposable {
 
 		for (const link of plan.pending) add({ name: link.source, change: "changed", from: link.source });
 
-		return files;
+		const gone = (await this.leftBehind(store, remote, source, to)).filter((name) => !files.some((item) => item.name === name));
+
+		for (const name of gone) {
+			if (isOnlineAt(name) && !files.some((item) => item.from === name)) add({ name, change: "removed", from: name });
+		}
+
+		return { files, gone };
 	}
 
 	/** Says when sending does something else than people may expect. */
@@ -818,22 +849,15 @@ export class Publisher implements vscode.Disposable {
 
 		if (!remote) return false;
 
-		const text = await fs.promises.readFile(target, "utf8");
-		const matter = readFrontMatter(text);
-		const images = imagesOf(store, target, matter ? text.slice(matter.bodyStart) : text, matter?.data ?? {}).filter((image) => !result.heldImages.has(image));
-		const linked = (this.allLinks(store)[result.to] ?? []).map((link) => path.join(store.root, link.source));
-		// Something new can be in the old place by now, which isn't part of this page
-		const before = this.movedFrom(store, result.to)
-			.map((source) => path.join(store.root, movedPath(source)))
-			.filter((old) => !fs.existsSync(old));
-		const files = [target, ...before, ...images, ...linked, ...before.length > 0 && isBundleFile(target) ? [path.dirname(target)] : []];
+		// Exactly what the confirmation listed
+		const names = [...result.files.map((item) => item.name), ...result.gone];
 
 		try {
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: mode === "save" ? "Saving the draft…" : `Sending “${result.title || "page"}” to the site…` },
-				() => send(remote, files, messageFor(mode, result, store.typeFor(target), store.zone)),
+				() => send(remote, names.map((name) => path.join(store.root, name)), messageFor(mode, result, store.typeFor(target), store.zone)),
 			);
-			await this.forgetMove(store, result.to);
+			await this.forgetMoves(store, names);
 			await this.forgetLinks(store, result.to);
 
 			return true;

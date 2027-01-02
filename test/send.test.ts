@@ -2,7 +2,7 @@ import * as assert from "assert";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { changedFiles, findRemote, onlineFiles, Remote, send, SendError, sentText, unsentFiles, waitingCommits } from "../src/send";
+import { changedFiles, findRemote, ignoredFiles, isSent, onlineFiles, Remote, send, SendError, sentText, trackedFiles, unsentFiles, waitingCommits } from "../src/send";
 import { tempDir, write } from "./helpers";
 
 describe("sending", function() {
@@ -242,6 +242,22 @@ describe("sending", function() {
 		git(site, "reset", "--quiet", "--", "later.txt");
 		pushElsewhere({ "content/a.md": "theirs\n" });
 		await assert.rejects(send(remote, [file("content/a.md")], "Update"), /^Error: The site has newer changes that conflict/);
+	});
+
+	it("knows what Git has of a folder that moved, what it ignores and what is the same", async () => {
+		write(site, { ".gitignore": "*.log\n", "content/trip/index.md": "trip\n", "content/trip/data.csv": "1" });
+		await send(remote, [file("content/trip")], "Trip");
+		write(site, { "content/trip/never-added.txt": "x" });
+		fs.renameSync(file("content/trip"), file("content/moved"));
+
+		assert.deepStrictEqual((await trackedFiles(remote, site, [file("content/trip"), file("content/none.md")])).sort(), [file("content/trip/data.csv"), file("content/trip/index.md")]);
+		assert.deepStrictEqual(await trackedFiles(remote, site, []), []);
+		assert.deepStrictEqual([...await ignoredFiles(remote, [file("content/later/a.log"), file("content/later/a.txt")])], [file("content/later/a.log")]);
+		assert.strictEqual((await ignoredFiles(remote, [file("content/a.md")])).size, 0);
+		assert.strictEqual(await isSent(remote, file("content/moved/data.csv"), file("content/trip/data.csv")), true);
+		write(site, { "content/moved/data.csv": "2" });
+		assert.strictEqual(await isSent(remote, file("content/moved/data.csv"), file("content/trip/data.csv")), false);
+		assert.strictEqual(await isSent(remote, file("content/moved/data.csv"), file("content/never.csv")), false);
 	});
 
 	it("knows what is only on this computer", async () => {

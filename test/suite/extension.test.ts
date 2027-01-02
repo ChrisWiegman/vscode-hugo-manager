@@ -991,6 +991,7 @@ suite("Extension", () => {
 		git("push", "--quiet");
 	};
 	const openPage = async (name: string): Promise<vscode.TextDocument> => (await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, name)), { preview: false })).document;
+	const cardOf = (name: string): NonNullable<ReturnType<TestApi["publisher"]["cardFor"]>> => api.publisher.cardFor(path.join(root, name))!;
 	const cleanUp = async (): Promise<void> => {
 		api.publisher.cancel();
 		await vscode.commands.executeCommand("workbench.action.files.revert");
@@ -1110,6 +1111,75 @@ suite("Extension", () => {
 	suite("What is sent and where it ends up", () => {
 		setup(cleanUp);
 		suiteTeardown(cleanUp);
+
+		/** Files are named after the date as it's written, which is in UTC on this site. */
+		const today = (): string => dayIn(new Date(), "UTC");
+		const publishedAt = (slug: string): string => `content/posts/${today().slice(0, 4)}/${today().slice(5)}-${slug}`;
+		const names = (file: string): string[] => cardOf(file).sends!.files.map((item) => item.name).sort();
+		const sentNames = (): string[] => lastSent().map((line) => line.slice(2));
+
+		test("sends every file of a new bundle, except what Git ignores", async () => {
+			const draft = "content/drafts/fresh/index.md";
+
+			write(draft, "---\ntitle: Fresh\ntags:\n  - A\ndraft: true\n---\n\n[Slides](slides.pdf)\n");
+			write("content/drafts/fresh/slides.pdf", "pdf");
+			write("content/drafts/fresh/debug.log", "log");
+			write(".git/info/exclude", "*.log\n");
+
+			try {
+				await api.sites.current!.refresh();
+				await openPage(draft);
+				await run("publish");
+
+				const listed = names(draft);
+
+				assert.deepStrictEqual(listed, [`${publishedAt("fresh")}/index.md`, `${publishedAt("fresh")}/slides.pdf`]);
+				await api.publisher.confirm("send");
+				assert.deepStrictEqual(sentNames(), listed);
+			} finally {
+				write(".git/info/exclude", "");
+			}
+		});
+
+		test("never sends other files of a bundle that went to the drafts and back", async () => {
+			const day = publishedAt("trip");
+
+			write(`${day}/index.md`, `---\ntitle: Trip\ntags:\n  - A\ndate: ${today()}T00:00:00Z\n---\n\nText\n`);
+			write(`${day}/data.csv`, "1");
+			commit();
+			await api.sites.current!.refresh();
+			await openPage(`${day}/index.md`);
+			await run("revert");
+			await api.publisher.confirm("local");
+			await until(() => relative() === "content/drafts/trip/index.md", "draft");
+			await run("publish");
+			// What didn't change isn't sent, so it isn't listed
+			assert.deepStrictEqual(names("content/drafts/trip/index.md"), [`${day}/index.md`]);
+			await api.publisher.confirm("local");
+			await until(() => relative() === `${day}/index.md`, "back");
+			write(`${day}/data.csv`, "private");
+			write(`${day}/notes-to-self.txt`, "secret");
+			await api.sites.current!.refresh();
+			await run("update");
+			assert.deepStrictEqual(names(`${day}/index.md`), [`${day}/index.md`]);
+			await api.publisher.confirm("send");
+			assert.deepStrictEqual(sentNames(), [`${day}/index.md`]);
+		});
+
+		test("lists a file that is gone from a bundle that moved", async () => {
+			const day = publishedAt("gone");
+
+			write(`${day}/index.md`, `---\ntitle: Gone\ntags:\n  - A\ndate: ${today()}T00:00:00Z\n---\n\nText\n`);
+			write(`${day}/extra.csv`, "1");
+			commit();
+			fs.rmSync(path.join(root, day, "extra.csv"));
+			await api.sites.current!.refresh();
+			await openPage(`${day}/index.md`);
+			await run("revert");
+			assert.deepStrictEqual(cardOf(`${day}/index.md`).sends?.files, [{ name: "content/drafts/gone/index.md", change: "moved" }, { name: `${day}/extra.csv`, change: "removed" }]);
+			await api.publisher.confirm("send");
+			assert.deepStrictEqual(lastSent(), ["A\tcontent/drafts/gone/index.md", `D\t${day}/extra.csv`, `D\t${day}/index.md`]);
+		});
 
 		test("keeps the address of a page that was left right after its title changed", async () => {
 			const page = "content/posts/2020/05-07-left.md";
