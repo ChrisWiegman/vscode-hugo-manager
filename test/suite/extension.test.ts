@@ -1111,6 +1111,23 @@ suite("Extension", () => {
 		setup(cleanUp);
 		suiteTeardown(cleanUp);
 
+		test("keeps line breaks in a field where other pages have 1 line", async () => {
+			const page = (name: string, place: string): void => write(`content/places/${name}.md`, `---\ntitle: ${name}\nplace: ${place}\n---\n\nText\n`);
+
+			for (let i = 0; i < 20; i++) page(`a${i}`, "Here");
+
+			// Older ones come later by name, and only the newest 20 say what a field is like
+			page("multi", "|\n  Street 1\n  City");
+			page("folded", ">\n  Only 1 line");
+			await api.sites.current!.refresh();
+
+			for (const [name, kind] of [["multi", "longText"], ["folded", "text"]]) {
+				await openPage(`content/places/${name}.md`);
+				await until(() => api.details.current === path.join(root, `content/places/${name}.md`), "the panel follows");
+				assert.strictEqual((await api.details.describe()).fields.find((field) => field.id === "place")?.kind, kind);
+			}
+		});
+
 		test("doesn't make a draft of something that Hugo never publishes", async () => {
 			write("content/shelf/index.md", "---\ntitle: Shelf\nheadless: true\n---\n");
 			write("content/shelf/it.md", "---\ntitle: It\nrating: 5\n---\n");

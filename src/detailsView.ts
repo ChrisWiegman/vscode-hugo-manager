@@ -718,6 +718,10 @@ function fieldsFor(store: SiteStore, type: ContentType | undefined, data: Data):
 	// A value that doesn't fit the usual kind, such as a list where others have text, is shown as it is
 	const fields = usual.map((field) => {
 		const value = getField(data, field.path);
+
+		// A field with 1 line would join these
+		if (field.kind === "text" && typeof value === "string" && value.trimEnd().includes("\n")) return { ...field, kind: "longText" as const };
+
 		const expectsList = field.multiple || field.kind === "taxonomy" || field.kind === "list";
 
 		if (value !== null && typeof value === "object" && (!Array.isArray(value) || value.some((item) => item !== null && typeof item === "object"))) return { ...field, kind: "readonly" as const };
