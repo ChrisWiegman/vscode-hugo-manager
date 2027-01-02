@@ -80,6 +80,9 @@ function relative(remote: Remote, file: string): string {
 	return toPosix(path.relative(remote.top, path.join(fs.realpathSync(dir), path.relative(dir, file))));
 }
 
+/** Git on a Mac writes accents as 1 character, where the disk can have them as 2. */
+const plain = (name: string): string => name.normalize("NFC");
+
 const literal = (names: string[]): string[] => names.map((name) => `:(literal)${name}`);
 
 interface Change {
@@ -104,9 +107,9 @@ async function uncommitted(remote: Remote, paths: string[] = []): Promise<string
 export async function changedFiles(remote: Remote, files: string[]): Promise<Map<string, Pick<Change, "isNew">>> {
 	if (files.length === 0) return new Map();
 
-	const names = new Map(files.map((file) => [relative(remote, file), file]));
+	const names = new Map(files.map((file) => [plain(relative(remote, file)), file]));
 
-	return new Map((await changes(remote, [...names.keys()])).filter(({ name }) => names.has(name)).map(({ name, isNew }) => [names.get(name)!, { isNew }]));
+	return new Map((await changes(remote, files.map((file) => relative(remote, file)))).filter(({ name }) => names.has(plain(name))).map(({ name, isNew }) => [names.get(plain(name))!, { isNew }]));
 }
 
 /** Files in the folder that only exist on this computer in their current form, as absolute paths. */
@@ -177,7 +180,7 @@ async function commit(remote: Remote, files: string[], message: string): Promise
 	const paths = [...new Set(files.map((file) => relative(remote, file)))];
 	// A move must never commit just the deletion because Git hid the new page.
 	const ignored = split(await git(remote.top, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ...literal(paths)]));
-	const hidden = ignored.find((name) => paths.includes(name));
+	const hidden = ignored.find((name) => paths.some((wanted) => plain(wanted) === plain(name)));
 
 	if (hidden) throw new SendError(`Git ignored ${hidden}. Check your ignore rules before sending.`);
 

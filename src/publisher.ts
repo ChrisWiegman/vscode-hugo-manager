@@ -535,7 +535,7 @@ export class Publisher implements vscode.Disposable {
 		if (!remote) return [];
 
 		const { source, to, text } = plan;
-		const isOnlineAt = (name: string): boolean => store.online.has(path.join(store.root, name));
+		const isOnlineAt = (name: string): boolean => store.online.has(path.join(store.root, name.normalize("NFC"))) || store.online.has(path.join(store.root, name));
 		const earlier = [source, ...this.movedFrom(store, source)];
 		const from = isOnlineAt(to) ? to : earlier.find(isOnlineAt);
 		const files: FileChange[] = [{ name: to, change: !from ? "new" : from === to ? "changed" : "moved", from, text }];

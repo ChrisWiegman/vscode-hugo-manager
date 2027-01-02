@@ -205,6 +205,18 @@ describe("sending", function() {
 		assert.strictEqual(git(path.join(dir, "remote.git"), "rev-list", "--count", "main"), "2");
 	});
 
+	it("finds a changed file whose accents are written as 2 characters", async function() {
+		// Elsewhere these are 2 different files
+		if (process.platform !== "darwin") this.skip();
+
+		const image = file(`content/${"é".normalize("NFD")}.png`);
+
+		fs.writeFileSync(image, "1");
+		await send(remote, [image], "Image");
+		fs.writeFileSync(image, "2");
+		assert.deepStrictEqual([...await changedFiles(remote, [image])], [[image, { isNew: false }]]);
+	});
+
 	it("knows what is only on this computer", async () => {
 		write(site, { "content/a.md": "edited\n", "content/new.md": "x", "notes.txt": "2\n" });
 
