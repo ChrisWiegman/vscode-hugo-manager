@@ -482,7 +482,7 @@ export class Publisher implements vscode.Disposable {
 
 		for (const image of heldImages) notes.push(`${path.basename(image)} was changed and other pages use it too, so it isn't sent. Use Source Control to send it.`);
 
-		if (mode === "revert") notes.push("Links to this page stop working once the site is next built.");
+		if (mode === "revert" && await this.addresses.live(store, file)) notes.push("Links to this page stop working once the site is next built.");
 
 		if (mode === "save" && await this.isOnline(store, source)) notes.push("The site has a version of this page that isn't a draft. Saving this one takes it off the site.");
 

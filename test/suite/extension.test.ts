@@ -1345,6 +1345,15 @@ suite("Extension", () => {
 			assert.match(cardOf("content/drafts/first-title.md").address!, /\/first-title\/$/);
 		});
 
+		test("only says that links stop working for a page that is live", async () => {
+			write(placeOf(first), `---\ntitle: Planned\ntags:\n  - A\ndate: ${first}T14:00:00Z\n---\n\nText\n`);
+			commit();
+			await api.sites.current!.refresh();
+			await openPage(placeOf(first));
+			await run("revert");
+			assert.doesNotMatch(cardOf(placeOf(first)).notes.join(" "), /stop working/);
+		});
+
 		test("keeps the address of a page that was left right after its title changed", async () => {
 			const page = "content/posts/2020/05-07-left.md";
 
