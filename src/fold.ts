@@ -100,7 +100,7 @@ export class FrontMatterFold implements vscode.FoldingRangeProvider, vscode.Disp
 	}
 
 	/** Runs an edit made from outside the editor and folds again if that opened the fold. */
-	async keep(uri: vscode.Uri, edit: () => Promise<void>): Promise<void> {
+	async keep(uri: vscode.Uri, edit: () => Promise<unknown>): Promise<void> {
 		const key = uri.toString();
 		const wasFolded = this.folded.has(key);
 

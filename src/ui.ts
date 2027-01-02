@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { smallestChange } from "./frontMatter";
 import { Status } from "./site";
 import { Backup } from "./siteStore";
+import { Applied } from "./transaction";
 
 const ICONS: Record<Status, [string, string]> = {
 	published: ["check", "charts.green"],
@@ -32,17 +33,32 @@ export function statusLabel(status: Status): string {
 	return status[0].toUpperCase() + status.slice(1);
 }
 
-/** Changes a document to the new text with the smallest edit, so undo works and the cursor stays where it is. */
-export async function applyText(document: vscode.TextDocument, text: string): Promise<void> {
-	const change = smallestChange(document.getText(), text);
+const MAX_ATTEMPTS = 5;
+const RETRY_MS = 50;
 
-	if (!change) return;
+/**
+ * Changes a document with the smallest edit, so undo works and the cursor stays where it is. VS Code refuses
+ * an edit when someone typed in the meantime, so it's worked out again from the text there is then. Returns
+ * the text before and after, or undefined when there was nothing to change.
+ */
+export async function applyText(document: vscode.TextDocument, change: (text: string) => string): Promise<Applied | undefined> {
+	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+		const before = document.getText();
+		const after = change(before);
+		const smallest = smallestChange(before, after);
 
-	const edit = new vscode.WorkspaceEdit();
+		if (!smallest) return undefined;
 
-	edit.replace(document.uri, new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)), change.text);
+		const edit = new vscode.WorkspaceEdit();
 
-	if (!await vscode.workspace.applyEdit(edit)) throw new Error("VS Code didn't accept the change.");
+		edit.replace(document.uri, new vscode.Range(document.positionAt(smallest.start), document.positionAt(smallest.end)), smallest.text);
+
+		if (await vscode.workspace.applyEdit(edit)) return { before, after };
+
+		await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+	}
+
+	throw new Error("VS Code didn't accept the change. Try it again.");
 }
 
 export function errorText(err: unknown): string {

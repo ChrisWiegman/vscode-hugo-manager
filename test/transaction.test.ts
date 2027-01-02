@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { changePage, PublishHost, Step } from "../src/transaction";
+import { Applied, changePage, PublishHost, Step, takeBack } from "../src/transaction";
 
 /** Keeps files in memory and fails on the nth operation. */
 class FakeHost implements PublishHost {
@@ -27,9 +27,18 @@ class FakeHost implements PublishHost {
 		this.saved[this.at] = this.text;
 	}
 
-	async apply(text: string): Promise<void> {
+	async apply(change: (text: string) => string): Promise<Applied | undefined> {
 		this.step();
-		this.text = text;
+
+		const before = this.text;
+
+		this.text = change(before);
+
+		return this.text === before ? undefined : { before, after: this.text };
+	}
+
+	type(text: string): void {
+		this.text += text;
 	}
 
 	async move(from: string, to: string): Promise<void> {
@@ -86,9 +95,38 @@ describe("changePage", () => {
 		assert.strictEqual(host.calls, 0);
 	});
 
+	it("keeps what was typed in the meantime when it puts a page back", async () => {
+		const host = new FakeHost();
+		const failing: Step = {
+			run: () => {
+				host.type(", typed");
+
+				return Promise.reject(new Error("disk full"));
+			},
+			undo: () => Promise.resolve(),
+		};
+
+		await assert.rejects(changePage(host, "drafts/a.md", "posts/a.md", (text) => text.replace("old", "new"), [failing]), /^Error: disk full$/);
+		assert.deepStrictEqual(host.saved, { "drafts/a.md": "old, not saved, typed" });
+	});
+
 	it("says so when something can't be put back", async () => {
 		const failing: Step = { run: () => Promise.reject(new Error("no access.")), undo: () => Promise.reject(new Error("still no access.")) };
 
 		await assert.rejects(changePage(new FakeHost(), "drafts/a.md", "drafts/a.md", upper, [failing]), /no access\. Not everything could be put back: still no access\./);
+	});
+});
+
+describe("takeBack", () => {
+	const applied = { before: "draft: true\n\nText", after: "draft: false\n\nText" };
+
+	it("keeps text on both sides of the change", () => {
+		assert.strictEqual(takeBack(applied.after, applied), applied.before);
+		assert.strictEqual(takeBack(`${applied.after} more`, applied), `${applied.before} more`);
+		assert.strictEqual(takeBack(`title: A\n${applied.after}`, applied), `title: A\n${applied.before}`);
+	});
+
+	it("refuses when the same part was edited", () => {
+		assert.throws(() => takeBack("draft: maybe\n\nText", applied), /edited in the meantime/);
 	});
 });

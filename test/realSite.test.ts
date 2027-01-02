@@ -9,7 +9,7 @@ import { predictPage } from "../src/overlay";
 import { draftText, newPath, publishedPath, publishText, slugify } from "../src/publish";
 import { findRemote, send } from "../src/send";
 import { isBundleFile, parseConfig, parseList, readPages, runHugo, SiteConfig, SitePage } from "../src/site";
-import { changePage, PublishHost } from "../src/transaction";
+import { Applied, changePage, PublishHost } from "../src/transaction";
 import { ContentType, detectTypes, draftFolderOf, nameInPath, usesDate } from "../src/types";
 import { tempDir } from "./helpers";
 
@@ -32,16 +32,16 @@ class FileHost implements PublishHost {
 		return fs.existsSync(path.join(this.root, source));
 	}
 
-	read(): string {
-		return this.text;
-	}
-
 	async save(): Promise<void> {
 		fs.writeFileSync(path.join(this.root, this.at), this.text);
 	}
 
-	async apply(text: string): Promise<void> {
-		this.text = text;
+	async apply(change: (text: string) => string): Promise<Applied | undefined> {
+		const before = this.text;
+
+		this.text = change(before);
+
+		return this.text === before ? undefined : { before, after: this.text };
 	}
 
 	async move(from: string, to: string): Promise<void> {

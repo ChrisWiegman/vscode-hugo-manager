@@ -256,9 +256,13 @@ export class PlanView implements vscode.TreeDataProvider<Node>, vscode.TreeDragA
 		if (!type || !store.config || matter?.error) throw new EditError("The front matter needs fixing first.");
 
 		const value = day && new DateText(dateLike(type, dateIn(day, store.usualTime(type), store.zone), store.config, store.zone));
-		const wasDirty = document.isDirty;
+		let wasDirty = document.isDirty;
 
-		await applyText(document, setField(document.getText(), [type.dateField], value));
+		await applyText(document, (text) => {
+			wasDirty = document.isDirty;
+
+			return setField(text, [type.dateField], value);
+		});
 
 		// Someone who is typing decides when to save
 		if (!wasDirty && !await document.save()) throw new Error("The page couldn't be saved.");

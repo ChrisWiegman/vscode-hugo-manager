@@ -952,6 +952,161 @@ suite("Extension", () => {
 		await api.sites.current!.refresh();
 	});
 
+	/** Answers the questions VS Code would ask, in order, and returns the ones that were asked. */
+	async function answering(answers: unknown[], run: () => Thenable<unknown>): Promise<{ message: string; detail?: string; buttons: string[] }[]> {
+		const window = vscode.window as unknown as Record<string, unknown>;
+		const names = ["showWarningMessage", "showInformationMessage", "showQuickPick", "showInputBox"];
+		const before = names.map((name) => window[name]);
+		const asked: { message: string; detail?: string; buttons: string[] }[] = [];
+
+		window.showQuickPick = async (items: unknown) => {
+			const wanted = answers.shift();
+
+			return (await (items as Thenable<unknown[]>)).find((item) => item === wanted || (item as { label?: string }).label === wanted);
+		};
+		window.showInputBox = (options: { value?: string }) => Promise.resolve(answers.shift() ?? options.value);
+		window.showInformationMessage = (message: string) => {
+			asked.push({ message, buttons: [] });
+
+			return Promise.resolve(undefined);
+		};
+		window.showWarningMessage = (message: string, options?: { detail?: string }, ...buttons: string[]) => {
+			asked.push({ message, detail: options?.detail, buttons });
+
+			return Promise.resolve(answers.shift());
+		};
+
+		try {
+			await run();
+		} finally {
+			for (const [i, name] of names.entries()) window[name] = before[i];
+		}
+
+		return asked;
+	}
+
+	const commit = (): void => {
+		git("add", "content");
+		git("commit", "--quiet", "-m", "Before");
+		git("push", "--quiet");
+	};
+	const openPage = async (name: string): Promise<vscode.TextDocument> => (await vscode.window.showTextDocument(vscode.Uri.file(path.join(root, name)), { preview: false })).document;
+	const cleanUp = async (): Promise<void> => {
+		api.publisher.cancel();
+		await vscode.commands.executeCommand("workbench.action.files.revert");
+		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+		git("reset", "--quiet", "--hard", "origin/main");
+		git("clean", "-ffdq");
+		await api.sites.current!.refresh(true);
+	};
+
+	suite("Edits while someone is typing", () => {
+		const page = "content/drafts/busy.md";
+
+		setup(async () => {
+			await cleanUp();
+			write(page, "---\ntitle: Before\ntags:\n  - A\ndraft: true\n---\n\nText\n");
+			await api.sites.current!.refresh();
+		});
+		suiteTeardown(cleanUp);
+
+		/** Types in the page right before each of the first edits, which VS Code then refuses. Returns how many it did. */
+		const whileTyping = async (times: number, run: () => Promise<unknown>): Promise<number> => {
+			const workspace = vscode.workspace as unknown as Record<string, unknown>;
+			const { applyEdit } = vscode.workspace;
+			let refused = 0;
+
+			workspace.applyEdit = async (edit: vscode.WorkspaceEdit) => {
+				const [uri] = edit.entries().find(([, edits]) => edits.length > 0) ?? [];
+
+				if (!uri || refused === times) return applyEdit.call(vscode.workspace, edit);
+
+				const document = await vscode.workspace.openTextDocument(uri);
+				const typed = new vscode.WorkspaceEdit();
+
+				typed.insert(uri, new vscode.Position(document.lineCount, 0), `typed ${++refused}\n`);
+				await applyEdit.call(vscode.workspace, typed);
+
+				return false;
+			};
+
+			try {
+				await run();
+			} finally {
+				workspace.applyEdit = applyEdit;
+			}
+
+			return refused;
+		};
+		const edit = (id: string, value: string): Promise<void> => panel().receive({ type: "edit", file: path.join(root, page), id, value, edit: 1 });
+
+		test("keeps both the title from the panel and the text", async () => {
+			const document = await openPage(page);
+
+			assert.strictEqual(await whileTyping(2, () => edit("title", "After")), 2);
+			assert.strictEqual(document.getText(), "---\ntitle: After\ntags:\n  - A\ndraft: true\n---\n\nText\ntyped 1\ntyped 2\n");
+		});
+
+		test("says so when the page never stops changing", async () => {
+			const document = await openPage(page);
+			let refused = 0;
+			const asked = await answering([], async () => {
+				refused = await whileTyping(Infinity, () => edit("title", "After"));
+			});
+
+			assert.deepStrictEqual(asked.map((item) => item.message), ["VS Code didn't accept the change. Try it again."]);
+			assert.ok(refused > 1 && refused < 10, String(refused));
+			assert.match(document.getText(), /^title: Before$/m);
+			assert.match(document.getText(), new RegExp(`typed ${refused}\n$`));
+		});
+
+		test("pencils in a draft and leaves the text to whoever is typing", async () => {
+			const document = await openPage(page);
+
+			await whileTyping(1, () => api.plan.move(document.uri.fsPath, third));
+			assert.match(document.getText(), new RegExp(`^date: ${third}T`, "m"));
+			assert.match(document.getText(), /^typed 1$/m);
+			assert.ok(document.isDirty);
+			assert.match(read(page), /^title: Before$/m);
+			assert.doesNotMatch(read(page), /^date:/m);
+		});
+
+		test("redirects a live address and keeps the text", async () => {
+			const live = "content/posts/2020/05-07-held-post.md";
+
+			// Other tests start from what is committed
+			fs.rmSync(path.join(root, page));
+			write(live, "---\ntitle: Held Post\ntags:\n  - A\ndate: 2020-05-07T08:00:00Z\n---\n\nText\n");
+			commit();
+			await api.sites.current!.refresh();
+
+			const document = await openPage(live);
+
+			await active().edit((change) => change.replace(document.lineAt(1).range, "title: New Post"));
+			await until(() => api.details.current === document.uri.fsPath, "the panel follows");
+			await whileTyping(1, () => panel().receive({ type: "action", id: "newAddress" }));
+			assert.match(document.getText(), /^ {2}- \/2020\/05\/held-post\/$|^aliases: \[\/2020\/05\/held-post\/\]$/m);
+			assert.match(document.getText(), /^title: New Post$/m);
+			assert.match(document.getText(), /^typed 1$/m);
+		});
+
+		test("publishes a page with its new text, or puts it back with all of it", async () => {
+			await openPage(page);
+			await run("publish");
+			await whileTyping(Infinity, () => api.publisher.confirm("local"));
+			assert.strictEqual(relative(), page);
+			assert.match(active().document.getText(), /^draft: true$/m);
+			assert.match(active().document.getText(), /^typed 1\ntyped 2$/m);
+
+			await run("publish");
+			await whileTyping(1, () => api.publisher.confirm("local"));
+			await until(() => vscode.window.activeTextEditor !== undefined && relative().startsWith("content/posts/"), "published");
+			assert.doesNotMatch(read(relative()), /^draft: true$/m);
+			assert.match(read(relative()), /^Text\ntyped 1\ntyped 2$/m);
+			assert.ok(!fs.existsSync(path.join(root, page)));
+		});
+	});
+
 	suite("Names of drafts", () => {
 		const draft = (title: string, body = "Text"): string => `---\ntitle: ${title}\ndraft: true\n---\n\n${body}\n`;
 		/** VS Code has no active editor for a moment while a tab gets another file. */

@@ -16,7 +16,7 @@ import { sameUrl } from "./search";
 import { changedFiles, checkBranch, committedText, Remote, send, SendError, sentText, waitingCommits } from "./send";
 import { displayTitle, isBundleFile, isDayOnly, isInside, Page, postDay, SiteConfig, SitePage, toPosix } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
-import { changePage, PublishHost, Step } from "./transaction";
+import { Applied, changePage, PublishHost, Step, takeBack } from "./transaction";
 import { ContentType, draftFolderOf } from "./types";
 import { applyText, errorText } from "./ui";
 
@@ -917,34 +917,36 @@ function messageFor(mode: CardMode, result: Result, type: ContentType | undefine
 
 /** Updates links in another page, leaving edits that aren't saved there unsaved. */
 function linkStep(link: Result["links"][number], config: SiteConfig, onSaved: () => void): Step {
-	let before: string | undefined;
+	let applied: Applied | undefined;
 	let saved = false;
 
 	return {
 		async run() {
 			const document = await vscode.workspace.openTextDocument(link.page.file);
-			const text = document.getText();
-			const start = readFrontMatter(text)?.bodyStart ?? 0;
-			const updated = replaceLinks(text.slice(start), link.from, link.to, link.page, config);
 
-			if (updated === undefined) return;
+			applied = await applyText(document, (text) => {
+				const start = readFrontMatter(text)?.bodyStart ?? 0;
+				const updated = replaceLinks(text.slice(start), link.from, link.to, link.page, config);
 
-			before = text;
-			saved = !document.isDirty;
-			await applyText(document, text.slice(0, start) + updated);
+				saved = !document.isDirty;
 
-			if (!saved) return;
+				return updated === undefined ? text : text.slice(0, start) + updated;
+			});
+
+			if (!applied || !saved) return;
 
 			if (!await document.save()) throw new Error(`The link in “${displayTitle(link.page)}” couldn't be saved.`);
 
 			onSaved();
 		},
 		async undo() {
-			if (before === undefined) return;
+			const change = applied;
+
+			if (!change) return;
 
 			const document = await vscode.workspace.openTextDocument(link.page.file);
 
-			await applyText(document, before);
+			await applyText(document, (text) => takeBack(text, change));
 
 			if (saved && document.isDirty && !await document.save()) throw new Error(`“${displayTitle(link.page)}” couldn't be saved.`);
 		},
@@ -960,19 +962,16 @@ class EditorHost implements PublishHost {
 		return Promise.resolve(fs.existsSync(path.join(this.store.root, movedPath(source))));
 	}
 
-	read(): string {
-		return this.document!.getText();
-	}
-
 	async save(): Promise<void> {
 		this.document = await vscode.workspace.openTextDocument(this.file);
 
 		if (this.document.isDirty && !await this.document.save()) throw new Error("The page couldn't be saved.");
 	}
 
-	async apply(text: string): Promise<void> {
+	async apply(change: (text: string) => string): Promise<Applied | undefined> {
 		this.document = await vscode.workspace.openTextDocument(this.file);
-		await applyText(this.document, text);
+
+		return applyText(this.document, change);
 	}
 
 	async move(from: string, to: string): Promise<void> {

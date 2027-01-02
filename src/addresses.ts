@@ -12,10 +12,10 @@ export interface AddressChange {
 	next: string;
 	/** Set when a slug was added to keep the live address. */
 	kept: boolean;
-	/** Text that keeps the live address, or undefined when a slug can't do that. */
-	keep?: string;
-	/** Text that uses the new address and redirects the old one. */
-	useNew: string;
+	/** Changes a text so it keeps the live address, or undefined when a slug can't do that. */
+	keep?: (text: string) => string;
+	/** Changes a text so it uses the new address and redirects the old one. */
+	useNew: (text: string) => string;
 }
 
 /** Notices when an edit would change the address of a page that is already live. */
@@ -83,7 +83,13 @@ export class Addresses {
 		const next = await predict(text);
 		const base = store.config.basePath;
 		const alias = base !== "/" && live.url.startsWith(base) ? live.url.slice(base.length - 1) : live.url;
-		const aliases = toList(getField(matter.data, ["aliases"]));
+		const isAlias = (item: string): boolean => sameUrl(item.startsWith("/") ? item : `/${item}`, alias);
+		// Asking Hugo takes a while, so these change the text there is once someone has chosen
+		const useNew = (current: string): string => {
+			const aliases = toList(getField(readFrontMatter(current)?.data ?? {}, ["aliases"]));
+
+			return aliases.some(isAlias) ? current : setField(current, ["aliases"], [...aliases, alias]);
+		};
 
 		if (!next) return undefined;
 
@@ -93,22 +99,22 @@ export class Addresses {
 		if (sameUrl(next, live.url)) {
 			if (typeof slug !== "string" || slug === oldSlug) return undefined;
 
-			const without = setField(text, ["slug"], typeof oldSlug === "string" ? oldSlug : undefined);
-			const other = await predict(without);
+			const without = (current: string): string => setField(current, ["slug"], typeof oldSlug === "string" ? oldSlug : undefined);
+			const other = await predict(without(text));
 
 			return other && !sameUrl(other, live.url)
-				? { live: live.url, next: other, kept: true, useNew: setField(without, ["aliases"], [...aliases, alias]) }
+				? { live: live.url, next: other, kept: true, useNew: (current) => useNew(without(current)) }
 				: undefined;
 		}
 
 		// Someone already chose to redirect the old address
-		if (aliases.some((item) => sameUrl(item.startsWith("/") ? item : `/${item}`, alias))) return undefined;
+		if (toList(getField(matter.data, ["aliases"])).some(isAlias)) return undefined;
 
 		const last = live.url.replace(/\/+$/, "").split("/").pop() ?? "";
-		const keep = setField(text, ["slug"], decoded(last));
-		const canKeep = sameUrl(await predict(keep) ?? "", live.url);
+		const keep = (current: string): string => setField(current, ["slug"], decoded(last));
+		const canKeep = sameUrl(await predict(keep(text)) ?? "", live.url);
 
-		return { live: live.url, next, kept: false, keep: canKeep ? keep : undefined, useNew: setField(text, ["aliases"], [...aliases, alias]) };
+		return { live: live.url, next, kept: false, keep: canKeep ? keep : undefined, useNew };
 	}
 }
 

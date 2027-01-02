@@ -372,9 +372,9 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		if (id === "keepAddress" || id === "newAddress") {
 			const document = await vscode.workspace.openTextDocument(file);
 			const found = await this.addresses.check(store, document);
-			const text = id === "keepAddress" ? found?.keep : found?.useNew;
+			const change = id === "keepAddress" ? found?.keep : found?.useNew;
 
-			if (text !== undefined) await this.fold.keep(document.uri, () => applyText(document, text));
+			if (change) await this.fold.keep(document.uri, () => applyText(document, change));
 
 			await this.publisher.refresh(file);
 			this.checkAddress(true);
@@ -385,7 +385,8 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		await this.publisher.start(store, file, id as CardMode);
 	}
 
-	private async edit(file: string, id: string, value: FieldInput): Promise<void> {
+	/** Changes a field to a value, or to one made from what it holds then. */
+	private async edit(file: string, id: string, value: FieldInput | ((current: unknown) => FieldInput)): Promise<void> {
 		const uri = vscode.Uri.file(file);
 		const store = this.sites.contentStore(uri);
 
@@ -394,7 +395,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		try {
 			const document = await vscode.workspace.openTextDocument(uri);
 
-			await this.fold.keep(uri, () => applyText(document, this.withValue(store, document, id, value)));
+			await this.fold.keep(uri, () => applyText(document, (text) => this.withValue(store, uri.fsPath, text, id, value)));
 		} catch (err) {
 			void vscode.window.showWarningMessage(errorText(err));
 		}
@@ -404,14 +405,14 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 		void this.publisher.refresh(file);
 	}
 
-	private withValue(store: SiteStore, document: vscode.TextDocument, id: string, value: FieldInput): string {
-		const text = document.getText();
+	private withValue(store: SiteStore, file: string, text: string, id: string, input: FieldInput | ((current: unknown) => FieldInput)): string {
 		const data = readFrontMatter(text)?.data ?? {};
-		const field = fieldsFor(store, store.typeFor(document.uri.fsPath), data).find((item) => item.path.join(".") === id);
+		const field = fieldsFor(store, store.typeFor(file), data).find((item) => item.path.join(".") === id);
 
 		if (!field) return text;
 
 		const current = getField(data, field.path);
+		const value = typeof input === "function" ? input(current) : input;
 		const isEmpty = value === "" || (Array.isArray(value) && value.length === 0);
 
 		if (isEmpty && current === undefined) return text;
@@ -426,7 +427,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 			result = value.trim() === "" ? undefined : Number(value);
 		} else if (field.kind === "date") {
-			result = value ? dateText(store, document.uri.fsPath, current, value) : undefined;
+			result = value ? dateText(store, file, current, value) : undefined;
 		} else {
 			result = value;
 		}
@@ -464,9 +465,9 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			}
 
 			if (keepNext && found?.keep !== undefined && !found.kept) {
-				const text = found.keep;
+				const { keep: change } = found;
 
-				await this.fold.keep(document.uri, () => applyText(document, text));
+				await this.fold.keep(document.uri, () => applyText(document, change));
 				found = await this.addresses.check(store, document);
 			}
 
@@ -500,7 +501,7 @@ export class DetailsView implements vscode.WebviewViewProvider, vscode.Disposabl
 			const field = fieldsFor(store, store.typeFor(file), data).find((item) => item.path.join(".") === id);
 			const written = field && likeOthers(store, file, field, imagePath);
 
-			if (field && written) await this.edit(file, id, field.multiple ? [...toList(getField(data, field.path)), written] : written);
+			if (field && written) await this.edit(file, id, field.multiple ? (current) => [...toList(current), written] : written);
 		};
 
 		if (from === "site") {

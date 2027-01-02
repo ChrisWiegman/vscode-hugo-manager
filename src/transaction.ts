@@ -1,10 +1,17 @@
+import { smallestChange } from "./frontMatter";
+
+/** The text of a page right before and after a change. */
+export interface Applied {
+	before: string;
+	after: string;
+}
+
 /** What publishing needs from VS Code. */
 export interface PublishHost {
 	exists(source: string): Promise<boolean>;
-	read(): string;
 	save(): Promise<void>;
-	/** Changes the text of the open page. */
-	apply(text: string): Promise<void>;
+	/** Changes the text of the open page as it is then. Returns undefined when there was nothing to change. */
+	apply(change: (text: string) => string): Promise<Applied | undefined>;
 	/** Moves the page, after which the other functions work on it in its new place. */
 	move(from: string, to: string): Promise<void>;
 }
@@ -16,9 +23,26 @@ export interface Step {
 
 export class PublishError extends Error {}
 
+/** Takes a change back out of a text and keeps what was typed since. */
+export function takeBack(text: string, { before, after }: Applied): string {
+	const typed = smallestChange(after, text);
+	const back = smallestChange(after, before);
+
+	if (!typed) return before;
+
+	if (!back) return text;
+
+	// Nobody's words may be lost when it isn't clear which of both should win
+	if (typed.end > back.start && typed.start < back.end) throw new PublishError("The same part of the text was edited in the meantime.");
+
+	const start = back.start + (typed.end <= back.start ? typed.text.length - (typed.end - typed.start) : 0);
+
+	return text.slice(0, start) + back.text + text.slice(start + back.end - back.start);
+}
+
 /**
  * Changes, saves and moves a page. When anything fails, the page goes back to how it was, including
- * the text that was typed but not saved yet.
+ * the text that was typed but not saved yet. Anything typed while this runs stays.
  */
 export async function changePage(host: PublishHost, from: string, to: string, change: (text: string) => string, extra: Step[] = []): Promise<void> {
 	if (from !== to && await host.exists(to)) throw new PublishError(`There is already a file at ${to}.`);
@@ -29,15 +53,13 @@ export async function changePage(host: PublishHost, from: string, to: string, ch
 		await host.save();
 
 		// Saving can change the text, such as by trimming spaces
-		const original = host.read();
-		const updated = change(original);
+		const applied = await host.apply(change);
 
-		if (updated !== original) {
+		if (applied) {
 			undo.push(async () => {
-				await host.apply(original);
+				await host.apply((text) => takeBack(text, applied));
 				await host.save();
 			});
-			await host.apply(updated);
 			await host.save();
 		}
 
