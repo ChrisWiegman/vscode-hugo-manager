@@ -24,7 +24,8 @@ function createSite(dir: string, remote: string): void {
 	};
 
 	fs.mkdirSync(dir, { recursive: true });
-	write("hugo.toml", "");
+	// Other tools have a file with this name too, so this also tests that the extension starts
+	write("config.toml", "baseURL = \"https://example.com/\"\n");
 	write("README.md", "Readme\n");
 	write("content/about.md", "---\ntitle: About\ndate: 2020-01-01\n---\nAbout me\n");
 	write("content/drafts/.gitkeep", "");

@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { displayTitle, findSiteRoot, hugoEnv, hugoMessage, nextStatusChange, parseConfig, parseCsv, parseList, readPages } from "../src/site";
+import { displayTitle, findSiteRoot, hugoEnv, hugoMessage, isSiteRoot, nextStatusChange, parseConfig, parseCsv, parseList, readPages } from "../src/site";
 import { makeConfig, NOW, tempDir, write } from "./helpers";
 
 const HEADER = "path,slug,title,date,expiryDate,publishDate,draft,permalink,kind,section";
@@ -92,6 +92,39 @@ describe("files of a site", () => {
 
 		assert.strictEqual(findSiteRoot(path.join(root, "site", "content", "a.md"), root), path.join(root, "site"));
 		assert.strictEqual(findSiteRoot(path.join(root, "docs", "a.md"), path.join(root, "docs")), undefined);
+	});
+
+	it("only takes a config that other tools have too for Hugo's with another sign of Hugo", () => {
+		const isSite = (name: string, files: Record<string, string>): boolean => {
+			write(path.join(root, name), files);
+
+			return isSiteRoot(path.join(root, name));
+		};
+
+		assert.strictEqual(isSite("old", { "config.toml": "", "content/a.md": "" }), true);
+		assert.strictEqual(isSite("with-url", { "config.yaml": "baseURL: https://example.com/\n" }), true);
+		assert.strictEqual(isSite("json", { "config.json": "{\"baseurl\":\"/\"}" }), true);
+		assert.strictEqual(isSite("theme", { "config.yml": "theme: x\n", "themes/x/a": "" }), true);
+		assert.strictEqual(isSite("folder", { "config/_default/config.toml": "" }), true);
+		assert.strictEqual(isSite("named", { "hugo.toml": "" }), true);
+		assert.strictEqual(isSite("node", { "config.json": "{\"port\":3000}", "package.json": "{}" }), false);
+		assert.strictEqual(isSite("zola", { "config.toml": "base_url = \"https://example.com\"\n", "content/a.md": "" }), false);
+
+		// A page deep in a project that isn't a site belongs to the site around it
+		write(root, { "hugo.toml": "", "content/demo/config.json": "{\"port\":3000}", "content/demo/a.md": "" });
+		assert.strictEqual(findSiteRoot(path.join(root, "content/demo/a.md"), root), root);
+	});
+
+	it("starts for every config file it knows", () => {
+		const { activationEvents } = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")) as { activationEvents: string[] };
+		const patterns = activationEvents.map((event) => event.replace("workspaceContains:", ""));
+
+		// VS Code takes a pattern without * or ? as the name of a file, so braces never match there
+		assert.deepStrictEqual(patterns.filter((pattern) => pattern.includes("{") && !/[*?]/.test(pattern)), []);
+
+		for (const name of ["hugo", "config"]) {
+			for (const extension of ["toml", "yaml", "yml", "json"]) assert.ok(patterns.includes(`${name}.${extension}`), `${name}.${extension}`);
+		}
 	});
 
 	it("reads the files of pages, including those Hugo doesn't list", async () => {

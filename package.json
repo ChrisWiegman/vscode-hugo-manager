@@ -29,7 +29,14 @@
 		"static site"
 	],
 	"activationEvents": [
-		"workspaceContains:{hugo,config}.{toml,yaml,yml,json}",
+		"workspaceContains:hugo.toml",
+		"workspaceContains:hugo.yaml",
+		"workspaceContains:hugo.yml",
+		"workspaceContains:hugo.json",
+		"workspaceContains:config.toml",
+		"workspaceContains:config.yaml",
+		"workspaceContains:config.yml",
+		"workspaceContains:config.json",
 		"workspaceContains:config/_default/*",
 		"workspaceContains:**/hugo.{toml,yaml,yml,json}"
 	],

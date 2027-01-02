@@ -71,7 +71,17 @@ const TIMEOUT_MS = 60_000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 export function isSiteRoot(dir: string): boolean {
-	return configFiles(dir).length > 0;
+	return configFiles(dir).some((file) => path.dirname(file) !== dir || /^hugo\./.test(path.basename(file)) || isHugoConfig(file));
+}
+
+/** Many other tools also have a config.json or config.toml, so one with that name needs another sign of Hugo. */
+function isHugoConfig(file: string): boolean {
+	const text = fs.readFileSync(file, "utf8");
+
+	if (/\bbaseurl\b/i.test(text)) return true;
+
+	// Zola has the same folders, and always sets this
+	return !/^\s*base_url\s*=/m.test(text) && ["content", "layouts", "themes", "archetypes"].some((name) => fs.existsSync(path.join(path.dirname(file), name)));
 }
 
 /** The config files at the root or in the default config folder. */

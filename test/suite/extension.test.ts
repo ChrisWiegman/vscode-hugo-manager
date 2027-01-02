@@ -37,6 +37,8 @@ suite("Extension", () => {
 		const ext = vscode.extensions.getExtension<TestApi & Exports>(EXTENSION_ID);
 
 		assert.ok(ext, `Extension ${EXTENSION_ID} not found`);
+		// Calling activate would hide that nothing in the workspace starts it
+		await until(() => ext.isActive, "starts by itself");
 		api = await ext.activate();
 		root = fs.realpathSync(vscode.workspace.workspaceFolders![0].uri.fsPath);
 		await api.sites.current!.ready();
