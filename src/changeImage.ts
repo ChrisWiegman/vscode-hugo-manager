@@ -5,16 +5,9 @@ import { bundleDir, SiteImage } from "./images";
 import { freeName, imageFileName, MAX_IMAGE_SIZE, mentionsOf, renameInText } from "./imageFiles";
 import { displayTitle, SitePage } from "./site";
 import { SiteStore } from "./siteStore";
+import { applyToPages, countPages, listOf } from "./ui";
 
-const MAX_NAMED = 10;
-
-const pages = (count: number): string => count === 1 ? "1 page" : `${count} pages`;
-
-function listOf(names: string[]): string {
-	return names.slice(0, MAX_NAMED).join("\n") + (names.length > MAX_NAMED ? `\nand ${names.length - MAX_NAMED} more` : "");
-}
-
-/** Gives an image another name, along with every page that has it. VS Code shows all the changes first. */
+/** Gives an image another name, along with every page that has it. Leaving some out would break them, so it's all or nothing. */
 export async function renameImage(store: SiteStore, image: SiteImage): Promise<boolean> {
 	const extension = path.extname(image.name);
 	const typed = (await vscode.window.showInputBox({
@@ -32,19 +25,28 @@ export async function renameImage(store: SiteStore, image: SiteImage): Promise<b
 
 	if (freeName(path.dirname(image.file), name) !== name) throw new Error(`There is already an image called ${name}.`);
 
-	const { edit, changed } = await renameEdit(store, image, name);
+	const { changed } = await renameEdit(store, image, name);
 	// Templates and data can build the path in a way that can't be changed safely
 	const others = image.path.startsWith("/") ? await mentionsOf(store.root, image.path, new Set(changed.map((page) => page.file))) : [];
 
-	if (others.length > 0 && await vscode.window.showWarningMessage(`${image.name} is also named in files that won't be changed.`, { modal: true, detail: listOf(others) }, "Rename Anyway") === undefined) return false;
+	const detail = [
+		listOf(changed.map(displayTitle)),
+		others.length > 0 ? `It's also named in files that won't be changed:\n${listOf(others)}` : "",
+	].filter(Boolean).join("\n\n");
+	const question = `Rename ${image.name} to ${name}${changed.length > 0 ? ` on ${countPages(changed.length)}` : ""}?`;
 
-	return vscode.workspace.applyEdit(edit, { isRefactoring: true });
+	if (await vscode.window.showWarningMessage(question, { modal: true, detail }, others.length > 0 ? "Rename Anyway" : "Rename") === undefined) return false;
+
+	// Worked out again, as pages can change while the question is open
+	if (await applyToPages((await renameEdit(store, image, name)).edit) === undefined) throw new Error("VS Code didn't accept the change.");
+
+	return true;
 }
 
 /** Every page is read again, as an open one can hold changes that aren't saved. */
 export async function renameEdit(store: SiteStore, image: SiteImage, name: string): Promise<{ edit: vscode.WorkspaceEdit; changed: SitePage[] }> {
 	const edit = new vscode.WorkspaceEdit();
-	const label = { label: `Rename ${image.name} to ${name}`, needsConfirmation: true };
+	const label = { label: `Rename ${image.name} to ${name}`, needsConfirmation: false };
 	const changed: SitePage[] = [];
 	// A path without a slash is only for the page the image belongs to
 	const candidates = image.path.startsWith("/") ? store.pages : store.pages.filter((page) => bundleDir(page.file) && image.file.startsWith(bundleDir(page.file) + path.sep));
@@ -53,12 +55,15 @@ export async function renameEdit(store: SiteStore, image: SiteImage, name: strin
 
 	for (const page of candidates) {
 		const open = vscode.workspace.textDocuments.find((document) => document.uri.fsPath === page.file);
-		const text = open?.getText() ?? await fs.promises.readFile(page.file, "utf8");
-		const changes = renameInText(text, image.path, name, store.config!);
+
+		// Opening every page of a large site takes a while, and most don't have the image
+		if (!open && renameInText(await fs.promises.readFile(page.file, "utf8"), image.path, name, store.config!).length === 0) continue;
+
+		// Places in the text only fit the one VS Code has, which leaves out a byte order mark and has 1 kind of line ending
+		const document = open ?? await vscode.workspace.openTextDocument(page.file);
+		const changes = renameInText(document.getText(), image.path, name, store.config!);
 
 		if (changes.length === 0) continue;
-
-		const document = open ?? await vscode.workspace.openTextDocument(page.file);
 
 		changed.push(page);
 
@@ -87,7 +92,7 @@ export async function replaceImage(store: SiteStore, image: SiteImage): Promise<
 		others.length > 0 ? `It's also named in:\n${listOf(others)}` : "",
 		contents.length > MAX_IMAGE_SIZE ? "The new image is larger than 25 MB, which some hosts refuse." : "",
 	].filter(Boolean).join("\n\n");
-	const question = titles.length > 0 ? `Replace ${image.name} on ${pages(titles.length)}?` : `Replace ${image.name}?`;
+	const question = titles.length > 0 ? `Replace ${image.name} on ${countPages(titles.length)}?` : `Replace ${image.name}?`;
 
 	if (await vscode.window.showWarningMessage(question, { modal: true, detail }, "Replace") === undefined) return false;
 

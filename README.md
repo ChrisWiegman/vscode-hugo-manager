@@ -60,7 +60,7 @@ The rest is in the Details panel, the **…** menus and the Command Palette, und
 - **The preview follows you.** It scrolls along with the editor, and double-clicking a paragraph takes you to it in the text. It can show the page as a phone, tablet or desktop does, and in light or dark if the site has both.
 - **Card shows how a link to the page looks** on other sites, read from the built page, and says when its image or description is missing.
 - **New images are named and filed for you.** An image without a name gets that of the page, and one your site already has isn't added again. They go in `assets/images` by year and month, unless the settings of Hugo Image Importer say otherwise.
-- **Rename or replace an image** in the image browser. It shows every page that has it first, and names templates and other files that mention it.
+- **Rename or replace an image** in the image browser. It names the pages that have it first, and names templates and other files that mention it.
 - **Live addresses are protected.** If a new title would change the URL of a published page, the extension keeps the old one. You can also use the new one and redirect the old. The same goes for a page you take back to draft and publish again, or rename in the Explorer.
 
 ## Publishing

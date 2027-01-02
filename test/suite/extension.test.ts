@@ -4,7 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import type { Exports } from "../../src/api";
-import { renameEdit } from "../../src/changeImage";
+import { renameEdit, renameImage } from "../../src/changeImage";
 import { addDays, dateIn, dayIn, localZone, weekday } from "../../src/dates";
 import type { TestApi } from "../../src/extension";
 import { listImages } from "../../src/images";
@@ -1444,6 +1444,28 @@ suite("Extension", () => {
 			} finally {
 				workspace.applyEdit = applyEdit;
 			}
+		});
+
+		test("renames an image on every page that has it", async () => {
+			const site = api.sites.current!;
+
+			write("static/cover.jpg", "site");
+			write("content/mixed.md", "---\ntitle: Mixed\n---\n\nOne\r\nTwo\r\nThree\n\n![Cover](/cover.jpg)\n");
+			write("content/marked-image.md", "\uFEFF---\ntitle: Marked\n---\n\n![Cover](/cover.jpg)\n");
+			await site.refresh();
+
+			const image = (await listImages(root, site.config!, site.pages)).find((item) => item.path === "/cover.jpg")!;
+			let renamed = false;
+			const [question] = await answering(["banner", "Rename"], async () => {
+				renamed = await renameImage(site, image);
+			});
+
+			assert.strictEqual(question.message, "Rename cover.jpg to banner.jpg on 2 pages?");
+			// Without some of the pages, those would lose the image
+			assert.deepStrictEqual(question.buttons, ["Rename"]);
+			assert.ok(renamed && fs.existsSync(path.join(root, "static/banner.jpg")) && !fs.existsSync(path.join(root, "static/cover.jpg")));
+			assert.match(read("content/mixed.md"), /^!\[Cover\]\(\/banner\.jpg\)$/m);
+			assert.match(read("content/marked-image.md"), /^!\[Cover\]\(\/banner\.jpg\)$/m);
 		});
 	});
 
