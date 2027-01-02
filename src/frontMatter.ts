@@ -329,39 +329,60 @@ function doubleQuote(value: string): string {
 	return JSON.stringify(value);
 }
 
+/** Position of the only item that is different, as when a tag is renamed, or undefined for any other change. */
+function renamedItem(old: (string | undefined)[], items: string[]): number | undefined {
+	const different = old.flatMap((item, i) => item === items[i] ? [] : [i]);
+
+	return old.length === items.length && different.length === 1 && old[different[0]] !== undefined ? different[0] : undefined;
+}
+
 /** Rewrites the items between the brackets of a flow list, which YAML and TOML write the same way. */
 function editFlowList(source: string, list: Span, spans: Span[], old: (string | undefined)[], items: string[], format: (item: string) => string): string {
+	const renamed = renamedItem(old, items);
+
+	if (renamed !== undefined) return splice(source, spans[renamed].start, spans[renamed].end, format(items[renamed]));
+
 	const match = matchItems(old, items);
 
 	if (!match || !match.keep.includes(true)) {
 		return splice(source, list.start, list.end, `[${items.map(format).join(", ")}]`);
 	}
 
-	const kept = spans.filter((_, i) => match.keep[i]);
+	const last = match.keep.lastIndexOf(true);
 	let result = source;
 
 	// From the end, so the earlier offsets stay right
-	if (match.added.length > 0) {
-		result = splice(result, kept[kept.length - 1].end, kept[kept.length - 1].end, match.added.map((item) => `, ${format(item)}`).join(""));
+	if (last < spans.length - 1) {
+		const { start, end } = trailingItems(source, spans, last);
+
+		result = splice(result, start, end, "");
 	}
 
-	for (let i = spans.length - 1; i >= 0; i--) {
+	result = splice(result, spans[last].end, spans[last].end, match.added.map((item) => `, ${format(item)}`).join(""));
+
+	for (let i = last - 1; i >= 0; i--) {
 		if (match.keep[i]) continue;
 
-		const isLast = !match.keep.slice(i).includes(true);
-		const added = isLast ? match.added.map((item) => `, ${format(item)}`).join("") : "";
+		// Comments above the next item belong to that one
+		const below = nextLine(source, spans[i].end);
+		const next = below + (/^[ \t]*/.exec(source.slice(below))?.[0].length ?? 0);
 
-		if (isLast) {
-			const previous = spans[i - 1];
-
-			// Every trailing item sits after the last kept one, where added items were inserted
-			result = splice(result, previous.end + added.length, spans[i].end + added.length, "");
-		} else {
-			result = splice(result, spans[i].start, spans[i + 1].start, "");
-		}
+		result = splice(result, spans[i].start, Math.min(next, spans[i + 1].start), "");
 	}
 
 	return result;
+}
+
+/** What to take out to remove every item after one that stays, without the comment of that one. */
+function trailingItems(source: string, spans: Span[], last: number): Span {
+	const { end } = spans[spans.length - 1];
+	const kept = textEnd(source, spans[last].end);
+	const lineEnd = textEnd(source, end);
+
+	if (kept > spans[last + 1].start || !source.slice(kept, lineEnd).includes("#") && !source.slice(spans[last].end, kept).includes("#")) return { start: spans[last].end, end };
+
+	// The bracket can be on the line of the last item, and has to stay out of the comment
+	return /^\s*,?\s*(?:#.*)?$/.test(source.slice(end, lineEnd)) ? { start: kept, end: lineEnd } : { start: spans[last + 1].start, end };
 }
 
 // --- YAML ---
@@ -671,6 +692,14 @@ function editYamlList(source: string, pair: YamlPair, list: YAMLSeq, items: stri
 		const rest = source.slice(colon + 1, textEnd(source, colon));
 
 		return `${source.slice(0, colon + 1)} []${rest}${source.slice(textEnd(source, colon), first)}${source.slice(last)}`;
+	}
+
+	const renamed = renamedItem(old, items);
+
+	if (renamed !== undefined && !(list.items[renamed] as Scalar).type?.startsWith("BLOCK")) {
+		const [start, end] = rangeOf(list.items[renamed]);
+
+		return splice(source, start, end, yamlText(items[renamed], like));
 	}
 
 	const match = matchItems(old, items) ?? { keep: old.map(() => false), added: items };

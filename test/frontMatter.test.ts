@@ -237,6 +237,25 @@ describe("values other pages write in another way", () => {
 	});
 });
 
+describe("comments in a list", () => {
+	it("stay with the items that stay", () => {
+		const list = ["tags: [", "  a, # first", "  b, # second", "  # about c", "  c, # third", "]"];
+
+		changes(yaml, list, "tags", ["a"], ["tags: [", "  a, # first", "]"]);
+		changes(yaml, list, "tags", ["a", "c"], ["tags: [", "  a, # first", "  # about c", "  c, # third", "]"]);
+		changes(yaml, list, "tags", ["b", "c"], ["tags: [", ...list.slice(2)]);
+		changes(yaml, list, "tags", ["a", "b", "c", "d"], [...list.slice(0, 4), "  c, d, # third", "]"]);
+		changes(yaml, ["tags: [", "  a, # first", "  b]"], "tags", ["a"], ["tags: [", "  a, # first", "  ]"]);
+		changes(toml, ["tags = [", "  \"a\", # first", "  \"b\"", "]"], "tags", ["a"], ["tags = [", "  \"a\", # first", "]"]);
+		changes(yaml, ["tags: [a, 'C#', b]"], "tags", ["a"], ["tags: [a]"]);
+	});
+
+	it("stay when an item is renamed", () => {
+		changes(yaml, ["tags: [", "  a, # first", "  b, # second", "  c", "]"], "tags", ["a", "x", "c"], ["tags: [", "  a, # first", "  x, # second", "  c", "]"]);
+		changes(yaml, ["tags:", "  - a # first", "  # above b", "  - b # second", "  - c"], "tags", ["a", "x", "c"], ["tags:", "  - a # first", "  # above b", "  - x # second", "  - c"]);
+	});
+});
+
 describe("smallestChange", () => {
 	it("replaces only what differs and never splits a line break", () => {
 		assert.deepStrictEqual(smallestChange("abcd", "abXd"), { start: 2, end: 3, text: "X" });
