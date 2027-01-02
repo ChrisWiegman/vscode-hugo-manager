@@ -254,7 +254,10 @@ async function combine(remote: Remote): Promise<void> {
 		} catch (err) {
 			await git(remote.top, ["rebase", "--abort"]).catch(() => undefined);
 
-			throw new SendError(`The site has newer changes that conflict with yours. ${err instanceof Error ? err.message.split("\n")[0] : ""}`.trim(), true);
+			const reason = err instanceof Error ? err.message : "";
+
+			// Git can also refuse to start, such as when it was told about a file that was never added
+			throw new SendError(`${/CONFLICT|could not apply/i.test(reason) ? "The site has newer changes that conflict with yours." : "Git couldn't combine the newer changes on the site with yours."} ${reason.split("\n")[0]}`.trim(), true);
 		}
 	});
 }

@@ -232,6 +232,18 @@ describe("sending", function() {
 		assert.strictEqual(git(site, "diff", "--cached") + git(site, "status", "--porcelain"), before);
 	});
 
+	it("only calls it a conflict when it is one", async () => {
+		pushElsewhere({ "elsewhere.txt": "x" });
+		write(site, { "content/a.md": "edited\n", "later.txt": "x" });
+		git(site, "add", "--intent-to-add", "later.txt");
+
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"), /^Error: Git couldn't combine the newer changes/);
+
+		git(site, "reset", "--quiet", "--", "later.txt");
+		pushElsewhere({ "content/a.md": "theirs\n" });
+		await assert.rejects(send(remote, [file("content/a.md")], "Update"), /^Error: The site has newer changes that conflict/);
+	});
+
 	it("knows what is only on this computer", async () => {
 		write(site, { "content/a.md": "edited\n", "content/new.md": "x", "notes.txt": "2\n" });
 
