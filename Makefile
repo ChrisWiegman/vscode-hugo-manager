@@ -4,12 +4,14 @@ VSCE := node_modules/.bin/vsce
 
 # Take the version from "make changelog <version>" and keep make from treating it as a target.
 ifeq (changelog,$(firstword $(MAKECMDGOALS)))
-VERSION := $(word 2,$(MAKECMDGOALS))
+# Tags and release notes have no leading "v", and Changie would keep one.
+GIVEN := $(word 2,$(MAKECMDGOALS))
+VERSION := $(patsubst v%,%,$(GIVEN))
 ifeq (,$(VERSION))
 $(error Usage: make changelog <version>)
 endif
-.PHONY: $(VERSION)
-$(VERSION):
+.PHONY: $(GIVEN)
+$(GIVEN):
 	@:
 endif
 

@@ -32,6 +32,10 @@ jobs:
               echo "Tag $TAG_NAME does not match package.json version $PKG_VERSION"
               exit 1
             fi
+            if [ ! -f ".changes/$TAG_NAME.md" ]; then
+              echo "There are no release notes at .changes/$TAG_NAME.md"
+              exit 1
+            fi
             PKG_NAME=$(node -p "require('./package.json').name")
             echo "version=$TAG_NAME" >> $GITHUB_OUTPUT
             echo "vsix_file=${PKG_NAME}-${TAG_NAME}.vsix" >> $GITHUB_OUTPUT
@@ -52,16 +56,11 @@ jobs:
       - name: Read changelog
         id: changelog
         run: |
-            FILE=".changes/${{ steps.vars.outputs.version }}.md"
-            if [ -f "$FILE" ]; then
-              {
-                echo 'content<<EOF'
-                cat "$FILE"
-                echo 'EOF'
-              } >> "$GITHUB_OUTPUT"
-            else
-              echo "content=No changelog found." >> "$GITHUB_OUTPUT"
-            fi
+            {
+              echo 'content<<EOF'
+              cat ".changes/${{ steps.vars.outputs.version }}.md"
+              echo 'EOF'
+            } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
