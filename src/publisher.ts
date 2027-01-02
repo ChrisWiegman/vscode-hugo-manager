@@ -152,7 +152,9 @@ export class Publisher implements vscode.Disposable {
 		// An open confirmation shows the path, and saving a draft online names it too
 		if (this.plan?.file === file || !store.config || !fs.existsSync(file) || !draftFolderOf(store.sourceOf(file), store.types)) return;
 
-		// The links to a page are only known once the site was read with it
+		// The links to a page are only known once the site was read with it, and can be old ones right after another rename
+		await store.ready();
+
 		if (!store.pageFor(file)) await store.refresh();
 
 		const document = await vscode.workspace.openTextDocument(file);

@@ -1553,6 +1553,34 @@ suite("Extension", () => {
 		/** Long enough for a rename that shouldn't happen. */
 		const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 700));
 
+		test("updates links when a title changes again while the site is still being read", async () => {
+			const site = api.sites.current!;
+
+			write("content/reading.md", "---\ntitle: Reading\n---\n\n{{< ref \"20260101-080005.md\" >}} [url](/20260101-080005/)\n");
+			await open("content/drafts/20260101-080005.md", draft("\"\""));
+
+			// The draft has its new name by then, but the links to it are still the old ones
+			const early = vscode.workspace.onWillSaveTextDocument((event) => {
+				if (event.document.uri.fsPath === path.join(root, "content/reading.md")) event.waitUntil(site.refresh());
+			});
+
+			try {
+				await setTitle("\"\"", "Early Name");
+				await active().document.save();
+				await until(() => isAt("content/drafts/early-name.md") && read("content/reading.md").includes("(/early-name/)"), "named after the title");
+				await setTitle("Early Name", "Later Name");
+				await active().document.save();
+				await until(() => isAt("content/drafts/later-name.md"), "followed the title");
+				await until(() => read("content/reading.md").includes("ref \"later-name.md\"") && read("content/reading.md").includes("(/later-name/)"), "links");
+			} finally {
+				early.dispose();
+				await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+				fs.rmSync(path.join(root, "content/drafts/later-name.md"), { force: true });
+				fs.rmSync(path.join(root, "content/reading.md"));
+				await site.refresh();
+			}
+		});
+
 		test("follows the title when a draft is saved, along with its links and what is online", async () => {
 			const site = api.sites.current!;
 
