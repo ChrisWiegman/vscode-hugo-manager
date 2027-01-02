@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as http from "http";
 import * as path from "path";
 import { getField, readFrontMatter } from "../src/frontMatter";
 import { slugify } from "../src/publish";
@@ -59,6 +60,13 @@ if (args[0] === "config") {
 
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, `---\ntitle: "${path.basename(file, ".md").replace("-", " ")}"\ntags:\n  -\n---\n`, { flag: "wx" });
+} else if (args[0] === "server") {
+	const port = Number(args[args.indexOf("--port") + 1]);
+
+	// The tests look whether any of these is left behind
+	fs.appendFileSync(path.join(path.dirname(process.argv[1]), "servers.txt"), `${process.pid}\n`);
+	// A real site takes a while to build
+	setTimeout(() => http.createServer((request, response) => response.end(`${process.cwd()} ${request.url}`)).listen(port, "127.0.0.1", () => console.log("Web Server is available")), 700);
 } else {
 	console.error(`Error: unknown command ${args[0]}`);
 	process.exit(1);

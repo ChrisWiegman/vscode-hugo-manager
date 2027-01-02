@@ -1472,6 +1472,69 @@ suite("Extension", () => {
 		});
 	});
 
+	suite("Preview servers", () => {
+		const preview = (): { message: { url?: string }; server?: unknown } => api.preview as unknown as { message: { url?: string }; server?: unknown };
+		const started = (): number[] => {
+			const log = path.join(path.dirname(vscode.workspace.getConfiguration("kanaCms").get<string>("hugoPath")!), "servers.txt");
+
+			return fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map(Number) : [];
+		};
+		const running = (): number[] => started().filter((pid) => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		});
+		const close = (): Thenable<boolean> => vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.input instanceof vscode.TabInputWebview));
+
+		setup(async () => {
+			await close();
+			await until(() => running().length === 0, "no servers from before");
+		});
+		suiteTeardown(async () => {
+			await close();
+			await cleanUp();
+		});
+
+		test("stops a server that is still starting when the preview closes", async () => {
+			const count = started().length;
+
+			await openPage("content/about.md");
+			void run("preview");
+			await until(() => started().length === count + 1, "the first server");
+			await close();
+			await openPage("content/about.md");
+			void run("preview");
+			await until(() => preview().server !== undefined, "the second server");
+			assert.strictEqual(started().length, count + 2);
+			assert.strictEqual(running().length, 1);
+			await close();
+			await until(() => running().length === 0, "none left");
+		});
+
+		test("shows the right site after switching while Hugo starts", async () => {
+			const count = started().length;
+			const main = api.sites.current!;
+
+			write("other-site/hugo.toml", "");
+			write("other-site/content/elsewhere.md", "---\ntitle: Elsewhere\n---\n\nText\n");
+
+			try {
+				await openPage("content/about.md");
+				void run("preview");
+				await until(() => started().length === count + 1, "the first server");
+				await openPage("other-site/content/elsewhere.md");
+				await until(() => preview().server !== undefined && preview().message.url !== undefined, "the page");
+				assert.strictEqual(await (await fetch(preview().message.url!)).text(), `${path.join(root, "other-site")} /elsewhere/`);
+				assert.strictEqual(running().length, 1);
+			} finally {
+				await openPage("content/about.md");
+				await until(() => api.sites.current === main, "back");
+			}
+		});
+	});
+
 	suite("Names of drafts", () => {
 		const draft = (title: string, body = "Text"): string => `---\ntitle: ${title}\ndraft: true\n---\n\n${body}\n`;
 		/** VS Code has no active editor for a moment while a tab gets another file. */

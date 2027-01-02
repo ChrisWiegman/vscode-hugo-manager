@@ -29,12 +29,21 @@ class PreviewServer {
 
 	constructor(readonly store: SiteStore, readonly overlay: Overlay, private readonly script: string, private readonly onProblem: (message: string | undefined) => void, private readonly log: vscode.LogOutputChannel) {}
 
+	/** Whether it was stopped, which can also happen before it's ready. */
+	get isStopped(): boolean {
+		return this.stopped;
+	}
+
 	get origin(): string {
 		return `http://localhost:${this.proxy?.port ?? 0}`;
 	}
 
 	async start(): Promise<void> {
-		this.proxy = await startProxy(() => this.hugoPort, await fs.promises.readFile(this.script, "utf8"));
+		const script = await fs.promises.readFile(this.script, "utf8");
+
+		this.proxy = await startProxy(() => this.hugoPort, script);
+
+		if (this.stopped) this.proxy.close();
 
 		const attempts = [
 			() => this.run(true),
@@ -66,6 +75,9 @@ class PreviewServer {
 
 	private async run(withOverlay: boolean): Promise<void> {
 		this.hugoPort = await freePort();
+
+		// Nothing would stop a server that starts after this
+		if (this.stopped) throw new Error("The preview was closed.");
 
 		const { store, overlay } = this;
 		const args = [
@@ -159,7 +171,8 @@ function siteName(store: SiteStore): string {
 export class Preview implements vscode.Disposable {
 	private panel?: vscode.WebviewPanel;
 	private server?: PreviewServer;
-	private starting?: Promise<PreviewServer | undefined>;
+	/** The server while Hugo builds the site, so it can be stopped before it's ready. */
+	private starting?: { server: PreviewServer; ready: Promise<PreviewServer | undefined> };
 	private file?: string;
 	/** Page in the editor while another one is shown for a moment. */
 	private peekingFrom?: string;
@@ -292,6 +305,7 @@ export class Preview implements vscode.Disposable {
 	private stop(): void {
 		clearTimeout(this.timer);
 		clearTimeout(this.scrollTimer);
+		this.starting?.server.dispose();
 		this.server?.dispose();
 		this.server = undefined;
 		this.starting = undefined;
@@ -406,7 +420,9 @@ export class Preview implements vscode.Disposable {
 
 		if (!this.panel || this.file !== file) return;
 
-		if (this.server && this.server.store !== store) this.stop();
+		const running = this.server ?? this.starting?.server;
+
+		if (running && running.store !== store) this.stop();
 
 		if (!store.config) {
 			this.fail(store.error ?? new Error("Hugo couldn't read this site."));
@@ -416,6 +432,8 @@ export class Preview implements vscode.Disposable {
 
 		if (!this.server) this.post({ message: "Hugo is building your site. The first time can take a minute." });
 
+		let server: PreviewServer | undefined;
+
 		try {
 			if (!this.server && !this.starting) {
 				const overlay = new Overlay(store.root, store.config);
@@ -424,43 +442,47 @@ export class Preview implements vscode.Disposable {
 				this.starting = this.startServer(store, overlay, file);
 			}
 
-			const server = this.server ?? await this.starting;
+			server = this.server ?? await this.starting?.ready;
 
 			if (!server || !this.panel || this.file !== file) return;
 
 			await this.navigate(server, store, file);
 		} catch (err) {
+			// Another one can have taken its place by now
+			if (server?.isStopped) return;
+
 			this.fail(err);
 			this.stop();
 		}
 	}
 
-	private async startServer(store: SiteStore, overlay: Overlay, file: string): Promise<PreviewServer | undefined> {
+	private startServer(store: SiteStore, overlay: Overlay, file: string): { server: PreviewServer; ready: Promise<PreviewServer | undefined> } {
 		const server = new PreviewServer(store, overlay, vscode.Uri.joinPath(this.extensionUri, "dist", "webview", "frame.js").fsPath, (problem) => {
 			if (this.shown) this.post({ url: this.message.url, error: problem });
 		}, this.log);
 
-		this.server = undefined;
+		const start = async (): Promise<PreviewServer | undefined> => {
+			try {
+				// The first build should already include what isn't saved
+				await this.write(store, overlay, file);
+				await server.start();
+			} catch (err) {
+				if (server.isStopped) return undefined;
 
-		try {
-			// The first build should already include what isn't saved
-			await this.write(store, overlay, file);
-			await server.start();
-		} catch (err) {
-			server.dispose();
-			throw err;
-		}
+				server.dispose();
+				throw err;
+			}
 
-		// The panel was closed while Hugo was still building
-		if (!this.panel) {
-			server.dispose();
+			// The preview was closed or went to another site while Hugo was still building
+			if (server.isStopped) return undefined;
 
-			return undefined;
-		}
+			this.server = server;
+			this.starting = undefined;
 
-		this.server = server;
+			return server;
+		};
 
-		return server;
+		return { server, ready: start() };
 	}
 
 	/** Puts unsaved text where Hugo sees it, or takes it away once it's saved. Returns the path in the overlay. */
