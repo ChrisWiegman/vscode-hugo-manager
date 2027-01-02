@@ -1107,6 +1107,21 @@ suite("Extension", () => {
 		});
 	});
 
+	suite("What is sent and where it ends up", () => {
+		setup(cleanUp);
+		suiteTeardown(cleanUp);
+
+		test("doesn't make a draft of something that Hugo never publishes", async () => {
+			write("content/shelf/index.md", "---\ntitle: Shelf\nheadless: true\n---\n");
+			write("content/shelf/it.md", "---\ntitle: It\nrating: 5\n---\n");
+			await api.sites.current!.refresh();
+			await answering(["Shelf", "The Stand", undefined], () => run("newOther"));
+			await until(() => vscode.window.activeTextEditor !== undefined && relative() === "content/shelf/the-stand.md", "the new page");
+			assert.match(active().document.getText(), /^title: "?The Stand"?$/m);
+			assert.doesNotMatch(active().document.getText(), /^draft:/m);
+		});
+	});
+
 	suite("Names of drafts", () => {
 		const draft = (title: string, body = "Text"): string => `---\ntitle: ${title}\ndraft: true\n---\n\n${body}\n`;
 		/** VS Code has no active editor for a moment while a tab gets another file. */

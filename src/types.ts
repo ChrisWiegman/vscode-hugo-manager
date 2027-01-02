@@ -352,6 +352,11 @@ export function detectTypes(root: string, config: SiteConfig, all: SitePage[]): 
 	});
 }
 
+/** Whether pages of a type can be drafts. Hugo never publishes those in a headless bundle, so they aren't. */
+export function hasDrafts(type: Pick<ContentType, "pages">): boolean {
+	return type.pages.length === 0 || type.pages.some((page) => page.kind !== "resource" || getField(page.data, ["draft"]) !== undefined);
+}
+
 /** Terms in use, with the most common first. */
 export function termsInUse(pages: SitePage[], taxonomy: string): string[] {
 	const counts = new Map<string, number>();

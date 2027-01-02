@@ -13,6 +13,17 @@ function filesIn(dir: string): string[] {
 	return fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".md")).sort() : [];
 }
 
+/** Hugo doesn't list what is in a headless bundle. */
+function isHeadless(dir: string, file: string): boolean {
+	for (let folder = path.dirname(file); folder !== "."; folder = path.dirname(folder)) {
+		const index = path.join(dir, folder, "index.md");
+
+		if (fs.existsSync(index) && readFrontMatter(fs.readFileSync(index, "utf8"))?.data.headless === true) return true;
+	}
+
+	return false;
+}
+
 function row(file: string, shown: string, relative: string): string {
 	const data = readFrontMatter(fs.readFileSync(file, "utf8"))?.data ?? {};
 	const text = (name: string): string => String(getField(data, [name]) ?? "");
@@ -41,7 +52,7 @@ if (args[0] === "config") {
 	for (const file of hidden) console.log(row(path.join(extra!, file), path.join(extra!, file), file));
 
 	for (const file of filesIn("content")) {
-		if (!hidden.has(file)) console.log(row(path.join("content", file), `content/${file}`, file));
+		if (!hidden.has(file) && !isHeadless("content", file)) console.log(row(path.join("content", file), `content/${file}`, file));
 	}
 } else if (args[0] === "new") {
 	const file = path.join("content", args[args.length - 1]);

@@ -6,7 +6,7 @@ import { DateText, getField, readFrontMatter, setField } from "./frontMatter";
 import { newPath, slugify } from "./publish";
 import { isBundleFile, isInside, runHugo } from "./site";
 import { hugoPath, SiteStore } from "./siteStore";
-import { ContentType, usesDate } from "./types";
+import { ContentType, hasDrafts, usesDate } from "./types";
 import { errorText } from "./ui";
 
 /** Creates a post without asking anything when the site has a place for drafts. */
@@ -143,7 +143,7 @@ function basicPage(type: ContentType): string {
 	return ["---", ...names.some((name) => /^title:/i.test(name)) ? [] : ["title: \"\""], ...names, "draft: true", "---", "", ""].join("\n");
 }
 
-/** Makes sure the page is a draft with the right title, as archetypes often leave that out or guess it from the file. */
+/** Makes sure the page is a draft, where there are any, with the right title, as archetypes often leave that out or guess it from the file. */
 async function finish(store: SiteStore, type: ContentType, file: string, title: string | undefined): Promise<void> {
 	const text = await fs.promises.readFile(file, "utf8");
 	const matter = readFrontMatter(text);
@@ -153,7 +153,10 @@ async function finish(store: SiteStore, type: ContentType, file: string, title: 
 	const data = matter?.data ?? {};
 	let result = text;
 
-	if (getField(data, ["draft"]) !== true) result = setField(result, ["draft"], true);
+	if (!hasDrafts(type)) {
+		// Hugo's own archetype adds it to everything
+		result = setField(result, ["draft"], undefined);
+	} else if (getField(data, ["draft"]) !== true) result = setField(result, ["draft"], true);
 
 	if (title !== undefined) {
 		if (getField(data, ["title"]) !== title) result = setField(result, ["title"], title);

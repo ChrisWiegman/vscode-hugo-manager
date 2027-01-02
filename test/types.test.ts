@@ -1,12 +1,24 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import { SitePage } from "../src/site";
-import { detectTypes, emptyFields, draftFolderOf, labelOf, nameInPath, singularOf, termsInUse, typeOfSource } from "../src/types";
+import { detectTypes, emptyFields, draftFolderOf, hasDrafts, labelOf, nameInPath, singularOf, termsInUse, typeOfSource } from "../src/types";
 import { makeConfig, makePage, post, tempDir, write } from "./helpers";
 
 function detect(pages: SitePage[], section = "posts", root = "/nowhere") {
 	return detectTypes(root, makeConfig(root), pages).find((type) => type.section === section)!;
 }
+
+describe("hasDrafts", () => {
+	const page = (text: string, kind: string): SitePage => makePage("content/books/a.md", text, { kind });
+
+	it("knows that Hugo never publishes what is in a headless bundle", () => {
+		assert.strictEqual(hasDrafts({ pages: [page("---\ntitle: A\n---\n", "resource")] }), false);
+		assert.strictEqual(hasDrafts({ pages: [page("---\ntitle: A\n---\n", "page")] }), true);
+		assert.strictEqual(hasDrafts({ pages: [] }), true);
+		// The theme may look at it
+		assert.strictEqual(hasDrafts({ pages: [page("---\ndraft: false\n---\n", "resource")] }), true);
+	});
+});
 
 describe("detecting how files are named", () => {
 	const template = (...sources: string[]) => detect(sources.map((source, i) => post(`content/posts/${source}`, "T", `2026-08-${14 - i}`))).pattern;
