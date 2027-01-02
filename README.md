@@ -10,10 +10,13 @@ This is an independent project. It isn't affiliated with or endorsed by the [Hug
 
 ## Getting started
 
-1. **Open your site folder** in VS Code and trust it.
-2. **Select Kana CMS in the activity bar.** Your drafts, scheduled pages and the rest of the site are listed there.
-3. **Open a page.** Its front matter folds away and the preview button appears above the editor.
-4. **Press Show Details** above the editor. The title, tags, images and other fields open on the other side of the text, along with the buttons to publish.
+**You need [Hugo](https://gohugo.io/installation/)** on your computer, and Git to send pages to your site.
+
+1. **Install Kana CMS** from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChrisWiegman.vscode-kana-cms), or search for it in the Extensions view.
+2. **Open your site folder** in VS Code and trust it.
+3. **Select Kana CMS in the activity bar.** Your drafts, scheduled pages and the rest of the site are listed there.
+4. **Open a page.** Its front matter folds away and the preview button appears above the editor.
+5. **Press Show Details** above the editor. The title, tags, images and other fields open on the other side of the text, along with the buttons to publish.
 
 ## How to do things
 
@@ -127,8 +130,10 @@ None of these are needed, and each works without Kana CMS too:
 - On a site whose dates have no time, a draft can't be pencilled in for today, as it looks the same as one you just started.
 - Codespaces and SSH aren't supported yet.
 
-If something doesn't work, check the **Kana CMS** output channel.
+## Getting help
+
+**If something doesn't work,** check the **Kana CMS** output channel, then [open an issue](https://github.com/ChrisWiegman/vscode-kana-cms/issues) with what it says and your versions of Hugo and VS Code. Take out anything private first.
 
 ## License
 
-MIT
+[MIT](LICENSE.txt)
