@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { displayTitle, findSiteRoot, hugoEnv, hugoMessage, isSiteRoot, nextStatusChange, parseConfig, parseCsv, parseList, readPages } from "../src/site";
+import { displayTitle, findSiteRoot, hugoEnv, hugoMessage, isSiteRoot, nextStatusChange, parseConfig, parseCsv, parseList, readPages, runHugo } from "../src/site";
 import { makeConfig, NOW, tempDir, write } from "./helpers";
 
 const HEADER = "path,slug,title,date,expiryDate,publishDate,draft,permalink,kind,section";
@@ -125,6 +125,13 @@ describe("files of a site", () => {
 		for (const name of ["hugo", "config"]) {
 			for (const extension of ["toml", "yaml", "yml", "json"]) assert.ok(patterns.includes(`${name}.${extension}`), `${name}.${extension}`);
 		}
+	});
+
+	it("says that Hugo took too long instead of repeating its version", async () => {
+		const hugo = path.join(root, "slow");
+
+		fs.writeFileSync(hugo, "#!/bin/sh\necho hugo v0.174.0\nexec sleep 10\n", { mode: 0o755 });
+		await assert.rejects(runHugo(hugo, [], root, {}, 500), /^Error: Hugo was stopped, as it wasn't done after 0\.5 seconds\.$/);
 	});
 
 	it("reads the files of pages, including those Hugo doesn't list", async () => {

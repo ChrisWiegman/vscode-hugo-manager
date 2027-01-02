@@ -132,16 +132,24 @@ export class HugoError extends Error {
 	}
 }
 
-export function runHugo(hugo: string, args: string[], root: string, extraEnv: NodeJS.ProcessEnv = {}): Promise<string> {
+export function runHugo(hugo: string, args: string[], root: string, extraEnv: NodeJS.ProcessEnv = {}, timeout = TIMEOUT_MS): Promise<string> {
 	return new Promise((resolve, reject) => {
-		execFile(hugo, args, { cwd: root, env: { ...hugoEnv(root), ...extraEnv }, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES }, (err, stdout, stderr) => {
+		execFile(hugo, args, { cwd: root, env: { ...hugoEnv(root), ...extraEnv }, timeout, maxBuffer: MAX_OUTPUT_BYTES }, (err, stdout, stderr) => {
 			if (!err) {
 				resolve(stdout);
 
 				return;
 			}
 
-			const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
+			const { code } = err as NodeJS.ErrnoException;
+			const missing = code === "ENOENT";
+
+			// It was stopped before it could say what is wrong, and has a code of its own for too much output
+			if (err.killed && !code) {
+				reject(new HugoError(`Hugo was stopped, as it wasn't done after ${timeout / 1000} seconds.`, false));
+
+				return;
+			}
 
 			reject(new HugoError(missing ? `Could not run "${hugo}".` : hugoMessage(stderr || stdout || err.message), missing));
 		});
