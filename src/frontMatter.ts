@@ -388,7 +388,7 @@ export function isPlainSafe(value: string, inFlow = false): boolean {
 	// Words and numbers that YAML 1.1 or Hugo would read as something other than text
 	if (/^(?:y|n|yes|no|on|off|true|false|null|~)$/i.test(value)) return false;
 
-	if (/^[-+.\d][\d_:.,exo+-]*$/i.test(value) || /^\d{4}-\d{1,2}-\d{1,2}/.test(value)) return false;
+	if (/^[-+.\d][\d_:.,exob+-]*$/i.test(value) || /^\d{4}-\d{1,2}-\d{1,2}/.test(value)) return false;
 
 	if (inFlow && /[,[\]{}]/.test(value)) return false;
 

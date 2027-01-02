@@ -226,6 +226,11 @@ describe("values other pages write in another way", () => {
 		assert.strictEqual(setField("---\ntags: [2026, Review]\n---\n", ["tags"], ["2026"]), "---\ntags: [2026]\n---\n");
 	});
 
+	it("keeps text that Hugo reads as a binary number", () => {
+		assert.strictEqual(isPlainSafe("0b11"), false);
+		changes(yaml, ["title: old"], "title", "0b11", ["title: \"0b11\""]);
+	});
+
 	it("writes a date TOML doesn't know as text", () => {
 		assert.strictEqual(setField("+++\ntitle = \"A\"\n+++\n", ["date"], new DateText("2027-01-04 08:00:00 -0600")), "+++\ntitle = \"A\"\ndate = \"2027-01-04 08:00:00 -0600\"\n+++\n");
 		assert.strictEqual(setField("+++\ntitle = \"A\"\n+++\n", ["date"], new DateText("2027-01-04T08:00:00-06:00")), "+++\ntitle = \"A\"\ndate = 2027-01-04T08:00:00-06:00\n+++\n");
